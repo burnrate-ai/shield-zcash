@@ -8,3 +8,5 @@ export * from "./agent.js";
 export * from "./store.js";
 export * from "./wallet.js";
 export * from "./shield.js";
+export * from "./overpay.js";
+export * from "./service.js";

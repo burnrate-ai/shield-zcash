@@ -11,13 +11,15 @@
     "cli": "tsx src/cli.ts",
     "demo": "tsx demo/agent.ts",
     "demo:llm": "tsx demo/llm-agent.ts",
-    "test:llm": "node --import tsx --test test/integration/llm.test.ts"
+    "test:llm": "node --import tsx --test test/integration/llm.test.ts",
+    "demo:overpay": "tsx demo/overpay-service.ts"
   },
   "author": "Burnrate (burnrate-ai)",
   "license": "MIT",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
     "@noble/hashes": "^2.5.1",
+    "@overpay/sdk": "^0.0.2",
     "@scure/base": "^2.5.1",
     "@scure/bip39": "^2.5.0"
   },

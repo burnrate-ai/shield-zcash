@@ -150,6 +150,78 @@ export class DevtoolWallet {
   }
 }
 
+/** One shielded output this wallet received, as decrypted by its own viewing key (`wallet list-tx`). */
+export interface ReceivedOutput {
+  txid: string;
+  minedHeight: number | null;
+  valueZat: bigint;
+  to?: string;
+  memo?: string;
+}
+
+const zatOf = (s: string): bigint => {
+  const [i, f = ""] = s.trim().split(".");
+  return BigInt(i) * 100_000_000n + BigInt((f + "00000000").slice(0, 8));
+};
+
+/** Parse the text output of `zcash-devtool wallet list-tx` into the outputs the wallet RECEIVED. */
+export function parseReceived(out: string): ReceivedOutput[] {
+  const res: ReceivedOutput[] = [];
+  let txid = "";
+  let mined: number | null = null;
+  let cur: Partial<ReceivedOutput> & { received?: boolean } = {};
+  const flush = () => {
+    if (txid && cur.received && cur.valueZat !== undefined) res.push({ txid, minedHeight: mined, valueZat: cur.valueZat, to: cur.to, memo: cur.memo });
+    cur = {};
+  };
+  for (const line of out.split(/\r?\n/)) {
+    const t = line.trim();
+    if (/^[0-9a-f]{64}$/.test(t)) {
+      flush();
+      txid = t;
+      mined = null;
+      continue;
+    }
+    let m: RegExpExecArray | null;
+    if ((m = /^Mined: (\d+)/.exec(t))) mined = Number(m[1]);
+    else if (/^Output \d+/.test(t)) flush();
+    else if ((m = /^Value:\s+([0-9.]+)/.exec(t))) cur.valueZat = zatOf(m[1]);
+    else if (/^Received by account:/.test(t)) cur.received = true;
+    else if ((m = /^To: (\S+)/.exec(t))) cur.to = m[1];
+    else if ((m = /^Memo: Memo::Text\("(.*)"\)$/.exec(t))) cur.memo = m[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  }
+  flush();
+  return res;
+}
+
+/** Wallet operations used by the paid-service demo (customer side and service side). Not part of Shield's guarded path. */
+export class ServiceWallet extends DevtoolWallet {
+  private dir(p: string): string {
+    return this.cfg.mode === "native" ? join(resolve(this.cfg.walletRoot), p) : `/wallet/${p}`;
+  }
+
+  /** Fetch full transactions for what `sync` found (compact blocks carry no memos; this decrypts them). */
+  enhance(): void {
+    const r = this.run(["wallet", "-w", this.dir(this.cfg.wallet), "enhance", ...(this.cfg.server ? ["-s", this.cfg.server] : [])]);
+    if (r.code !== 0) throw new Error(`enhance failed (exit ${r.code})`);
+  }
+
+  /** Shielded outputs this wallet has received (after `sync`), decrypted with its own viewing key. */
+  received(): ReceivedOutput[] {
+    const r = this.run(["wallet", "-w", this.dir(this.cfg.wallet), "list-tx"]);
+    if (r.code !== 0) throw new Error(`list-tx failed (exit ${r.code})`);
+    return parseReceived(r.stdout);
+  }
+
+  /** The CUSTOMER's own wallet paying a ZIP 321 request (an ordinary wallet payment, no agent involved). */
+  payRequest(uri: string): string {
+    const r = this.run(["wallet", "-w", this.dir(this.cfg.wallet), "pay", "-i", this.dir(this.cfg.identity), "--payment-uri", uri, "--disable-confirmation", ...(this.cfg.server ? ["-s", this.cfg.server] : [])]);
+    if (r.code !== 0) throw new Error(`customer payment failed (exit ${r.code}): ${(r.stderr || r.stdout).trim().split("\n").slice(-2).join(" | ")}`);
+    const lines = r.stdout.trim().split(/\r?\n/);
+    return extractTxid(lines[lines.length - 1]);
+  }
+}
+
 export function extractTxid(out: string): string {
   const m = /\b([0-9a-f]{64})\b/.exec(out);
   if (!m) throw new Error(`could not find a txid in wallet output: ${out.slice(0, 200)}`);

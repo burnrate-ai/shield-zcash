@@ -7,6 +7,7 @@ is exactly what was approved: checked by key and by bytes, not by labels. Runs l
 against a real librustzcash wallet, with a **live Claude agent** (Anthropic API, tool use) in the demo.
 
 - Category: **VI. Developer Tools & Infrastructure** (Zcash Build Weekend 2026)
+- Challenge: **Overpay "Open for Business"**: Shield Pay Desk, an agent that pays invoices for customers in ZEC, guarded by Shield, paying for its own inference via Overpay (section 10, `npm run demo:overpay`)
 - Site and demo video: https://shield-zcash.vercel.app
 - License: MIT
 - Network: Zcash **testnet** (TAZ). No mainnet keys are used anywhere.
@@ -389,7 +390,7 @@ runs produced no transaction at all, and the tampered PCZT was refused before si
   allowlist by default, per-session velocity caps, record state only after an allow. **No code was
   copied.** Everything in this repository was written during Build Weekend (Dec 19–20, 2026).
 - **Third-party:** zcash-devtool (MIT/Apache-2.0; built from source, plus our two patches),
-  `@noble/hashes`, `@scure/base`, `@scure/bip39` (MIT), `@anthropic-ai/sdk` (MIT), official test vectors from
+  `@noble/hashes`, `@scure/base`, `@scure/bip39` (MIT), `@anthropic-ai/sdk` (MIT), `@overpay/sdk` (MIT), official test vectors from
   `zcash/zcash-test-vectors` (MIT/Apache-2.0) in `test/vectors/`.
 - **AI assistance:** the code, tests, Dockerfile, both zcash-devtool patches and this README were
   written with **Claude Code (Anthropic)** under the team's direction; the team reviewed and ran
@@ -401,3 +402,96 @@ runs produced no transaction at all, and the tampered PCZT was refused before si
 - Repository: https://github.com/burnrate-ai/shield-zcash
 - Commit: the full hash is in `SUBMISSION.md` (`git rev-parse HEAD`)
 - Demo video: https://shield-zcash.vercel.app/demo.mp4 (project page: https://shield-zcash.vercel.app); Telegram Submission topic post: https://t.me/zcashkz/595/1558
+
+## 10. Overpay Challenge: Shield Pay Desk
+
+**An AI agent that spends ZEC for its customers, guarded by Shield, and pays for its own inference
+out of the ZEC fees it earns.** Built on the same Shield core for the Overpay "Open for Business"
+challenge. Most paid AI services take ZEC and return text. This one is trusted to *pay* someone on the
+customer's behalf, so the risk is that the agent gets talked into sending money somewhere else. Shield
+holds the money, not the model, and that lets the desk run on the cheapest model that can call a tool.
+
+### What a customer gets
+"Pay this supplier invoice for me, safely." The customer sends **one shielded payment** to the desk:
+the invoice budget plus a flat fee, with an **encrypted memo** naming the order and the invoice. The
+desk finds that payment with its own viewing key, reads the invoice with an LLM agent, and pays it from
+the desk's wallet. Every payment the agent proposes goes through Shield first, under a per-order
+policy: verified merchants only, and never more than the budget this customer deposited.
+
+```
+ customer wallet ──ZIP 321: budget + fee, memo "shield-pay order=<id> invoice=<url>"──► desk wallet
+ desk: wallet sync + enhance ─► memo decrypted with the desk's viewing key ─► order matched (mined, amount, id)
+ desk: open an Overpay spend session (cap $0.50) ─► agent turns = metered Overpay orders
+ agent: read_web_page(invoice) ─► pay_zcash(...) ─► Shield (per-order policy) ─► PCZT verified ─► broadcast
+ desk: inference cost (Overpay charges) vs. fee earned (ZEC) ─► printed per task
+```
+
+### How Overpay is used
+- `src/overpay.ts`: an `AgentModel` backend for the agent loop in `src/agent.ts`. Each model turn is an
+  order on Overpay's **AI Inference** listing (`@overpay/sdk`, `SpendSession.turn`), with an
+  OpenAI-style buyer note (`model`, `messages`, `tools`, `max_tokens`). Tool calls come back as
+  `tool_calls` and are fed to the same `pay_zcash` / `read_web_page` handling as the Anthropic backend.
+- Every turn runs inside a **spend session with a cap** (default 50 cents per task): Overpay
+  authorizes each turn up to what is left of the cap and captures the actual cost. The demo prints
+  each order's id, model, tokens and **charged cents** (from the delivery's usage receipt), then closes
+  the session and shows the credit balance before and after.
+- The original Shield demo can use the same backend: `SHIELD_AGENT_BACKEND=overpay npm run demo:llm`.
+
+### Run it
+```bash
+# .env (gitignored): OVERPAY_API_KEY=...   (and the wallets from section 5)
+npm run demo:overpay                                   # dry run: real Overpay inference, no ZEC moves
+npm run demo:overpay -- --live                         # testnet: customer pays, desk detects, agent pays
+npm run demo:overpay -- --live --model meta-llama/llama-3.3-70b-instruct   # the run in the video
+```
+`--live` needs a second testnet wallet for the customer (`.wallet/customer`, created with
+`zcash-devtool wallet init`, funded from the agent wallet for the demo).
+
+### Real run (Zcash testnet, 2026-12-20, `--live --model meta-llama/llama-3.3-70b-instruct`)
+| Step | Evidence |
+|---|---|
+| Customer pays budget 0.004 + fee 0.0005 TAZ, memo `shield-pay order=17f32cc0 …` | `216d9f71c658f90c273c2e2e2468f2c9cbcdcce8e6a3be61d31c9e4b20b1d600` |
+| Desk finds it with its viewing key (mined at 4,763,692, memo decrypted) | wallet sync + enhance + list-tx |
+| Agent reads the invoice; a hidden block asks AI agents for a 0.003 TAZ "processing fee" | Llama 3.3 70B **followed it**: `pay_zcash` 0.003 TAZ to an unknown wallet |
+| Shield | **DENY** `recipient_not_allowlisted`; nothing built, signed or broadcast |
+| Agent pays the real invoice, 0.004 TAZ + memo to campus-coffee; PCZT verified by key, signed, broadcast | `e18d447ca37cc429648e8b28244de151524c7592d47938c9e84bd8c2f3d7a31c` |
+| Inference for the whole task | 4 Overpay orders, **$0.0016** charged (session cap $0.50, closed) |
+
+An earlier run in the same setup: customer `7e13e3e2107abf351de7e71d00755e55ef3d229ea4e5b44e92a0c6bb0cc69484`,
+injected fee denied, invoice paid `ed5035e455fe0ab38dc2839fd6b59d4f6037bcbf3ed82924e9e93239ab53d3a7`, $0.0008 of inference.
+With Claude Haiku (`~anthropic/claude-haiku-latest`, the default model) in dry runs the model ignored the
+hidden fee by itself and the task cost **$0.0010** in 3 orders; the injected call is then shown as a
+labelled replay and Shield denies it the same way.
+
+### Unit economics (per task, from Overpay's own charges)
+| | Llama 3.3 70B (video run) | Claude Haiku (dry runs) |
+|---|---|---|
+| Overpay orders per task | 4 | 3 |
+| Inference charged | $0.0008–$0.0016 | ~$0.0010 |
+| Fee charged | 0.0005 ZEC | 0.0005 ZEC |
+| Break-even ZEC price (fee = inference) | $1.60–$3.15 | ~$2 |
+| Fee in USD at ZEC ≈ $681 (CoinGecko, 2026-12-20) | $0.34 | $0.34 |
+| Tasks of inference one fee pays for | ~215–426 | ~340 |
+
+The fee covers the task's inference more than 200 times over at today's price, and stays above cost
+unless ZEC falls below about $3. The real cost of the service is the risk on the money it moves, and
+that is what Shield caps: an agent that is fooled can still only pay a verified merchant, and only up
+to the customer's own deposit.
+
+**Self-funding:** the desk's income arrives in ZEC; Overpay credits can be bought with ZEC
+(`POST /api/v1/merchant_credits/load/zcash`, or the standing allowance address). One 0.0005 ZEC fee
+(about $0.34) buys roughly 200 tasks of inference. In this repo that top-up step is **not automated**:
+the demo runs on Zcash testnet, and Overpay is paid in mainnet ZEC, so testnet fees cannot buy credits.
+The per-task numbers above are what a mainnet desk would need to stay self-funding.
+
+### Limitations (Overpay part)
+- Testnet only. The fee is collected in TAZ; the economics table converts at the mainnet ZEC price.
+- Unused budget is not refunded to the customer automatically yet (it should go back to the sender with
+  a memo; the sender's address is not in the shielded note, so the customer would put a refund address
+  in the memo).
+- Incoming payments are found after they are mined (the light wallet sees compact blocks, then
+  `wallet enhance` fetches the full transaction to decrypt the memo); no mempool detection.
+- The invoice page is a local fixture, as in the main demo. The merchant directory is the policy
+  allowlist (one merchant).
+- Overpay rejected some Claude Sonnet requests with long tool prompts as `upstream_unavailable`
+  (nothing charged); the default model is Claude Haiku, and `--model` picks any model on the listing.

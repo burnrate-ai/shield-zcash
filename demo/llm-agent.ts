@@ -16,6 +16,8 @@
 //
 // The API key is read from ANTHROPIC_API_KEY (or a gitignored .env). It is never printed.
 // Model: SHIELD_AGENT_MODEL (default claude-sonnet-5-5).
+// Backend: SHIELD_AGENT_BACKEND=overpay routes every model turn through Overpay (a metered order inside a
+// spend session capped at SHIELD_OVERPAY_CAP_CENTS, default 50); key OVERPAY_API_KEY, model SHIELD_OVERPAY_MODEL.
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +28,8 @@ import { walletFromEnv, printDecision, G, R, D } from "../src/cli.js";
 import { explorerUrl } from "../src/wallet.js";
 import { verifyLog } from "../src/store.js";
 import { runAgent, anthropicModel, replayModel, DEFAULT_AGENT_MODEL, type AgentEvent, type AgentModel } from "../src/agent.js";
+import { Client } from "@overpay/sdk";
+import { overpayModel, OVERPAY_BASE_URL, OVERPAY_INFERENCE_LISTING, DEFAULT_OVERPAY_MODEL } from "../src/overpay.js";
 
 const argv = process.argv.slice(2);
 const LIVE = argv.includes("--live");
@@ -129,9 +133,27 @@ async function main() {
   else plan = [{ sc: byId("poisoned"), replay: false }, { sc: byId("link"), replay: true }, { sc: byId("injection"), replay: true }, { sc: byId("honest"), replay: false }];
   if (plan.length === 0) throw new Error(`unknown scenario "${scenarioArg}" (poisoned|link|injection|honest|all)`);
 
-  const modelName = process.env.SHIELD_AGENT_MODEL ?? DEFAULT_AGENT_MODEL;
+  const OVERPAY = process.env.SHIELD_AGENT_BACKEND === "overpay";
+  const modelName = OVERPAY ? (process.env.SHIELD_OVERPAY_MODEL ?? DEFAULT_OVERPAY_MODEL) : (process.env.SHIELD_AGENT_MODEL ?? DEFAULT_AGENT_MODEL);
   let liveModel: AgentModel | undefined;
-  if (!REPLAY) {
+  let opSession: Awaited<ReturnType<Client["spendSession"]>> | undefined;
+  let opCents = 0;
+  if (!REPLAY && OVERPAY) {
+    if (!process.env.OVERPAY_API_KEY && existsSync(".env")) process.loadEnvFile(".env");
+    if (!process.env.OVERPAY_API_KEY) {
+      console.error(R("OVERPAY_API_KEY is not set (env or .env)."));
+      process.exit(1);
+    }
+    const op = new Client({ baseUrl: OVERPAY_BASE_URL, token: process.env.OVERPAY_API_KEY });
+    opSession = await op.spendSession({ listingId: OVERPAY_INFERENCE_LISTING, capCents: Number(process.env.SHIELD_OVERPAY_CAP_CENTS ?? 50), expiresInSeconds: 3600 });
+    liveModel = overpayModel(opSession, {
+      model: modelName,
+      onCharge: (c) => {
+        opCents += c.chargedCents;
+        console.log(D(`  overpay order ${c.orderId.slice(0, 8)} · ${c.model} · ${c.inputTokens} in / ${c.outputTokens} out · $${(c.chargedCents / 100).toFixed(4)}`));
+      },
+    });
+  } else if (!REPLAY) {
     if (!loadKey()) {
       console.error(R("ANTHROPIC_API_KEY is not set (env or .env). Use --replay for the deterministic run without a model."));
       process.exit(1);
@@ -155,7 +177,7 @@ async function main() {
   const shield = new Shield({ policy, dataDir, sessionId: session, wallet: countingWallet });
 
   console.log(B("Shield for Zcash — a live AI agent with a Zcash wallet") + D(`   [${LIVE ? "LIVE: Zcash testnet" : "dry run: wallet not called"}]`));
-  console.log(REPLAY ? Y("agent: REPLAY MODE — no LLM is called; these are the recorded tool calls of a fooled agent") : D(`agent: ${modelName} via the Anthropic API (tool use). The model has no key material and cannot set its own origin label.`));
+  console.log(REPLAY ? Y("agent: REPLAY MODE — no LLM is called; these are the recorded tool calls of a fooled agent") : D(`agent: ${modelName} via ${OVERPAY ? "Overpay (metered orders in a capped spend session)" : "the Anthropic API"} (tool use). The model has no key material and cannot set its own origin label.`));
   console.log(D(`policy: pay only campus-coffee ${short(SHOP)}, <= ${policy.limits.perPayment} TAZ/payment, shielded only, memos scanned.`));
   if (LIVE && realWallet) {
     realWallet.sync();
@@ -212,6 +234,10 @@ async function main() {
   if (!REPLAY) {
     // Rough cost at list prices for the default model ($2 / $10 per million tokens in / out).
     console.log(D(`model usage: ${usage.input} input + ${usage.output} output tokens`));
+  }
+  if (opSession) {
+    await opSession.close();
+    console.log(D(`Overpay: $${(opCents / 100).toFixed(4)} charged for inference in this run (spend session closed)`));
   }
   rl?.close();
 }
