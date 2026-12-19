@@ -55,7 +55,7 @@ export class DevtoolWallet {
     let cmd: string, full: string[];
     if (mode === "docker") {
       cmd = "docker";
-      full = ["run", "--rm", "-v", `${resolve(this.cfg.walletRoot)}:/wallet`, this.cfg.image ?? "shield-zcash/devtool:8bb1378", ...args];
+      full = ["run", "--rm", "-v", `${resolve(this.cfg.walletRoot)}:/wallet`, this.cfg.image ?? "shield-zcash/devtool:8bb1378-ironwood", ...args];
     } else {
       cmd = this.cfg.bin ?? "zcash-devtool";
       full = args;

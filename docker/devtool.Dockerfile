@@ -6,6 +6,11 @@ ARG DEVTOOL_REV=8bb1378341765f2f0c88499a0b35581f24c905c1
 RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler clang && rm -rf /var/lib/apt/lists/*
 RUN git clone https://github.com/zcash/zcash-devtool.git /src && cd /src && git checkout ${DEVTOOL_REV}
 WORKDIR /src
+# At this commit `pczt sign` signs Orchard, Sapling and transparent spends but not Ironwood
+# (NU8) spends, so a PCZT spending testnet Ironwood notes fails extraction with
+# MissingSpendAuthSig. This small patch (written for Shield) adds Ironwood signing.
+COPY patches/ /patches/
+RUN git apply /patches/*.patch
 RUN cargo build --release --locked && strip target/release/zcash-devtool
 
 FROM debian:bookworm-slim
