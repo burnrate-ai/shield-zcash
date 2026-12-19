@@ -7,6 +7,7 @@ is exactly what was approved: checked by key and by bytes, not by labels. Runs l
 against a real librustzcash wallet, with a **live Claude agent** (Anthropic API, tool use) in the demo.
 
 - Category: **VI. Developer Tools & Infrastructure** (Zcash Build Weekend 2026)
+- Site and demo video: https://shield-zcash.vercel.app
 - License: MIT
 - Network: Zcash **testnet** (TAZ). No mainnet keys are used anywhere.
 
@@ -399,4 +400,4 @@ runs produced no transaction at all, and the tampered PCZT was refused before si
 ## 9. Submitted version and demo
 - Repository: https://github.com/burnrate-ai/shield-zcash
 - Commit: the full hash is in `SUBMISSION.md` (`git rev-parse HEAD`)
-- Demo video: _link to the post in the Telegram Submission topic (to be added)_
+- Demo video: https://shield-zcash.vercel.app/demo.mp4 (project page: https://shield-zcash.vercel.app); Telegram Submission topic post: _to be added_
