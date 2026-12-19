@@ -16,7 +16,7 @@ against a real librustzcash wallet, with a **live Claude agent** (Anthropic API,
 
 | Name | Role |
 |---|---|
-| _TEAM MEMBER NAME (as registered on Luma)_ — Burnrate (`burnrate-ai`) | Solo builder: design, code, testnet runs, video |
+| Kenzhebaev Talap — Burnrate (`burnrate-ai`) | Solo builder: design, code, testnet runs, video |
 
 ## 2. Project description
 
