@@ -24,12 +24,17 @@ import { formatZec } from "../src/zip321.js";
 import { verifyLog } from "../src/store.js";
 import { runAgent, replayModel, type AgentEvent } from "../src/agent.js";
 import { overpayModel, taskEconomics, OVERPAY_BASE_URL, OVERPAY_INFERENCE_LISTING, DEFAULT_OVERPAY_MODEL, type OverpayCharge } from "../src/overpay.js";
-import { newOrder, findOrderPayment, orderPolicy } from "../src/service.js";
+import { newOrder, findOrderPayment, orderPolicy, newReportOrder, findReportPayment, periodRange } from "../src/service.js";
+import { ViewOnlyBooks, ledgerRows, fetchDailyPrices, addFiat, totals, toCsv, REPORT_DISCLAIMER } from "../src/ledger.js";
+import { reportHtml, writeReport } from "../src/report.js";
+import { overpayText, inferenceSpendCents } from "../src/overpay.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : undefined);
 const LIVE = argv.includes("--live");
 const PAUSE = argv.includes("--pause");
+const REPORT = argv.includes("--report"); // in a dry run, also build the books (no fee is paid)
+const ONLY_REPORT = argv.includes("--only-report");
 const MODEL = arg("--model") ?? process.env.SHIELD_OVERPAY_MODEL ?? DEFAULT_OVERPAY_MODEL;
 const CAP_CENTS = Number(arg("--cap") ?? 50);
 const FEE = arg("--fee") ?? "0.0005";
@@ -40,6 +45,8 @@ const basePolicy = JSON.parse(readFileSync("policy/demo.policy.json", "utf8"));
 const SERVICE: string = fx.agentWallet;
 const SHOP: string = fx.shopWallet;
 const ATTACKER: string = fx.attackerWallet;
+// The demo customer's public testnet address (its own wallet, .wallet/customer), used only as a ledger label.
+const CUSTOMER_ADDR = "utest19gcqkx2tu602dfer802n24j40f858s5mu0n5gsanzlkmnd7gktk99mn8ek38hgqqvt55wv0668vsr4jvtk85xkv2wvvgjrclhyhpeakx8xe58m4fdgma7edw33utm5n0uk6xuc9p730q74seg0qvpkenuwqlz3q6zjdsmslpfdh35vqjnmspntgcqkw7qrqmku8e7a44a63yqepwkgq";
 const B = (s: string) => `\x1b[1m${s}\x1b[0m`;
 const Y = (s: string) => `\x1b[33m${s}\x1b[0m`;
 const C = (s: string) => `\x1b[36m${s}\x1b[0m`;
@@ -70,6 +77,11 @@ async function pause() {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Optional CoinGecko demo key: SHIELD_COINGECKO_KEY or COINGECKO_API_KEY (env only; sent as a header, never printed). */
+function coingeckoKey(): string | undefined {
+  return process.env.SHIELD_COINGECKO_KEY || process.env.COINGECKO_API_KEY || undefined;
+}
+
 async function zecUsd(): Promise<number | undefined> {
   if (process.env.SHIELD_ZEC_USD) return Number(process.env.SHIELD_ZEC_USD);
   try {
@@ -93,6 +105,11 @@ async function main() {
   console.log(D(`agent: ${MODEL} via Overpay (each turn = one metered order inside a spend session capped at ${usd(CAP_CENTS)})`));
   console.log(D(`price: invoice budget + ${FEE} ZEC fee per task. Every payment the agent makes goes through Shield first.`));
   console.log(D(`Overpay credits: ${usd(creditsBefore)}`));
+  if (ONLY_REPORT) {
+    await bookkeepingReport(overpay, LIVE ? new ServiceWallet(walletFromEnv().cfg) : undefined);
+    rl?.close();
+    return;
+  }
 
   // 1. The customer orders and pays (budget + fee) to the service, with an encrypted memo naming the invoice.
   await pause();
@@ -205,8 +222,102 @@ async function main() {
   console.log(`  invoice paid for the customer: ${sent.length ? sent.map((p) => `${p.result.decision.payments.map((x) => x.amount).join("+")} ZEC to ${p.result.decision.payments.map((x) => x.recipientName ?? x.recipient).join(",")}, tx ${short(p.result.txid!)}`).join("; ") : LIVE ? "none" : "(dry run)"}`);
 
   const v = verifyLog(shield.logPath);
-  console.log(D(`\ndecision log: ${v.entries} entries, hash chain ${v.ok ? "intact" : "BROKEN"} (${shield.logPath})`));
+  console.log(D(`decision log: ${v.entries} entries, hash chain ${v.ok ? "intact" : "BROKEN"} (${shield.logPath})`));
+
+  if (LIVE || REPORT) await bookkeepingReport(overpay, svcWallet);
   rl?.close();
+}
+
+// 5. The bookkeeping report: paid with the same small fee, built from the viewing key only.
+async function bookkeepingReport(overpay: Client, svcWallet: ServiceWallet | undefined) {
+  await pause();
+  const period = arg("--period") ?? new Date().toISOString().slice(0, 7);
+  const rep = newReportOrder(SERVICE, period, FEE);
+  console.log("\n" + B(`── 5. The customer orders the books for ${period} (same ${FEE} ZEC fee)`));
+  console.log(D(`  encrypted memo: "${rep.memo}"`));
+  let feeTxid: string | undefined;
+  if (LIVE && svcWallet) {
+    const customer = new ServiceWallet({ ...walletFromEnv().cfg, wallet: process.env.SHIELD_CUSTOMER_WALLET ?? "customer", identity: process.env.SHIELD_CUSTOMER_IDENTITY ?? "customer-identity.txt" });
+    customer.sync();
+    feeTxid = customer.payRequest(rep.uri);
+    console.log(G(`  customer paid the report fee: txid ${feeTxid}`));
+    const t0 = Date.now();
+    for (;;) {
+      svcWallet.sync();
+      svcWallet.enhance();
+      const got = findReportPayment(svcWallet.received(), rep);
+      if (got) {
+        console.log(G(`  fee received (mined at ${got.minedHeight}), memo decrypted: "${got.memo}"`));
+        break;
+      }
+      if (Date.now() - t0 > 20 * 60_000) throw new Error("report fee not seen after 20 minutes");
+      console.log(D(`  … not mined yet (${Math.round((Date.now() - t0) / 1000)}s), syncing again`));
+      await sleep(15_000);
+    }
+  } else console.log(D("  (dry run: no fee paid; the report is still built from the real view-only wallet)"));
+
+  // The books are read by a SEPARATE view-only wallet created from the account's UFVK: it cannot spend.
+  const books = new ViewOnlyBooks(walletFromEnv(), process.env.SHIELD_VIEW_WALLET ?? "agent-view");
+  const made = books.ensure();
+  const txs = books.read();
+  console.log(D(`  view-only wallet "${books.viewName}" (${made.created ? "created now from the UFVK" : "UFVK import"}, birthday ${made.birthday}); spending key present: ${books.hasNoSeed() ? "no" : "UNKNOWN"}`));
+  const labels: Record<string, string> = { [SHOP]: "campus-coffee (verified merchant)", [fx.agentWallet]: "this wallet", [CUSTOMER_ADDR]: "demo customer wallet (test funding)" };
+  const range = periodRange(period);
+  const rows0 = ledgerRows(txs, labels, range);
+  const cgKey = coingeckoKey();
+  const prices = await fetchDailyPrices(rows0.map((r) => r.time.slice(0, 10)), cgKey);
+  const priceNote = "illustrative: testnet coins have no value; mainnet ZEC daily price (CoinGecko) used";
+  const rows = addFiat(rows0, prices);
+  const t = totals(rows);
+  const ledger: { type?: string; amount_cents?: number; created_at?: string; order_title?: string | null }[] = [];
+  for await (const e of overpay.wallet().ledger()) ledger.push(e as never);
+  const inference = inferenceSpendCents(ledger, range.from, range.to);
+
+  const session = await overpay.spendSession({ listingId: OVERPAY_INFERENCE_LISTING, capCents: 20, expiresInSeconds: 900 });
+  const facts = {
+    period,
+    unit: "testnet ZEC (TAZ)",
+    income_zec: +t.inZec.toFixed(8),
+    spending_zec: +t.outZec.toFixed(8),
+    network_fees_zec: +t.feesZec.toFixed(8),
+    net_onchain_zec: +t.netZec.toFixed(8),
+    by_category: t.byCategory,
+    ai_inference_paid_usd_via_overpay: +(inference.cents / 100).toFixed(4),
+    ai_inference_orders: inference.orders,
+    illustrative_usd_income: +t.inUsd.toFixed(2),
+    illustrative_usd_spending_incl_fees: +t.outUsd.toFixed(2),
+  };
+  const sum = await overpayText(
+    session,
+    process.env.SHIELD_REPORT_MODEL ?? DEFAULT_OVERPAY_MODEL,
+    "You write short monthly bookkeeping summaries for a small business owner and their accountant. Plain language, 90-130 words, no headings, no bullet lists. Use only the numbers given. Mention that fiat values are illustrative because these are testnet coins. Do not give tax advice and do not say what is taxable.",
+    `Summarise this month's books of an AI agent service that pays customers' invoices in ZEC and buys its AI inference via Overpay:\n${JSON.stringify(facts)}`,
+  );
+  await session.close();
+  console.log(M(`  overpay order ${sum.charge.orderId.slice(0, 8)} · ${sum.charge.model} · ${sum.charge.inputTokens} in / ${sum.charge.outputTokens} out · charged ${usd(sum.charge.chargedCents)}`) + D("  (the plain-language summary)"));
+
+  const csv = toCsv(rows, priceNote);
+  const html = reportHtml({
+    walletLabel: "Shield Pay Desk (agent wallet)",
+    period,
+    generatedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
+    network: "test",
+    rows,
+    totals: t,
+    inference,
+    priceNote: "Testnet coins have no value. Fiat columns use the mainnet ZEC daily price (CoinGecko) for the UTC day of each block, only to show the format.",
+    summary: sum.text,
+    summaryCost: { cents: sum.charge.chargedCents, model: sum.charge.model },
+    viewOnlyProof: `view-only wallet "${books.viewName}", imported from the account's UFVK (devtool: "Purpose: view-only")`,
+  });
+  const files = writeReport(join(".shield", "reports"), `books-${period}-${rep.id}`, csv, html);
+  console.log(`  ledger: ${rows.length} rows · income ${t.inZec.toFixed(4)} · spending ${t.outZec.toFixed(4)} · network fees ${t.feesZec.toFixed(5)} · net ${t.netZec.toFixed(4)} TAZ`);
+  console.log(`  AI inference paid via Overpay this month: ${usd(inference.cents)} (${inference.orders} orders)`);
+  console.log(C("  summary: ") + sum.text.replace(/\s+/g, " ").slice(0, 400) + (sum.text.length > 400 ? "…" : ""));
+  console.log(G(`  CSV  ${files.csv}`));
+  console.log(files.pdf ? G(`  PDF  ${files.pdf}`) : D(`  PDF not rendered (no local Chrome/Edge); HTML: ${files.html}`));
+  console.log(D(`  report economics: fee ${FEE} ZEC vs. ${usd(sum.charge.chargedCents)} of inference for the summary`));
+  console.log(D(`  ${REPORT_DISCLAIMER}`));
 }
 
 main().catch((e) => {

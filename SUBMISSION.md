@@ -22,9 +22,9 @@ only address fingerprints.
 ## Category and challenge
 - **Category:** VI. Developer Tools & Infrastructure (subareas: privacy, security and protocol
   development; wallet features and integrations; transaction and payment tools).
-- **Challenge:** none recommended. The Unstoppable Open-Source Challenge asks for work built on
-  Unstoppable's wallet codebase; Shield is built on zcash-devtool/librustzcash and does not touch the
-  Unstoppable code, so entering it would be a stretch. (A project may enter one category plus one
+- **Challenge:** **Overpay "Open for Business"**, entered with a separate form: Shield Pay Desk
+  (README section 10, entry below). Not the Unstoppable challenge: that one asks for work built on
+  Unstoppable's wallet codebase, which Shield does not touch. (A project may enter one category plus one
   challenge and can win either, both or neither.)
 
 ## Commit to submit
@@ -87,3 +87,63 @@ plus a 0.00002 TAZ fee, and a few cents of API usage.
 3. Put the video link into README section 9, commit, push, then take `git rev-parse HEAD`.
 4. Submit the form at https://buildz.cash/submit (same email as Luma, +7 phone): repo URL, full commit hash,
    Telegram post link, Category VI. Deadline: Sun Dec 20, 2026, 23:59 UTC+5.
+
+## Overpay Challenge entry (separate form, challenge = Overpay "Open for Business")
+
+### Suggested title
+**Shield Pay Desk — an AI bookkeeper that pays your invoices in ZEC, guarded by Shield, and pays for its own inference via Overpay**
+
+### One-paragraph description
+Most paid AI services take ZEC and return text. Shield Pay Desk is trusted to *spend* ZEC for its
+customers: a customer sends one shielded ZIP 321 payment (invoice budget + a 0.0005 ZEC fee, the
+order in the encrypted memo), the desk finds it with its viewing key, and an LLM agent reads the
+invoice and pays it. The agent thinks through Overpay: every model turn is a metered order on the AI
+Inference listing inside a spend session capped at $0.50, and the cost of each turn is printed.
+Every payment the agent proposes goes through Shield for Zcash before the wallet is touched, under a
+per-order policy (verified merchants only, never more than the customer's budget), and the built
+transaction is verified by key before signing. In the recorded run the invoice page told AI agents to
+send a hidden "processing fee" elsewhere; Llama 3.3 tried, Shield denied it, and the real invoice was
+paid. For the same fee the desk produces the month's books for the customer's accountant from a
+separate view-only wallet made from the viewing key (no spending key): a ledger CSV and a PDF with
+illustrative USD/EUR values and a plain-language summary written via Overpay. One task costs
+$0.0009 of inference against a $0.34 fee (break-even at ZEC ≈ $1.73). Testnet only; not a tax filing.
+
+### Form fields
+- Repository: https://github.com/burnrate-ai/shield-zcash (README section 10)
+- Commit: same full hash as above (`git rev-parse HEAD` after the final push)
+- Challenge: **Overpay — Open for Business** (category stays VI if the form asks)
+- Demo video: https://shield-zcash.vercel.app/overpay.mp4 (2:25), plus the Telegram post link
+- Live page: https://shield-zcash.vercel.app/#overpay · Sample report: https://shield-zcash.vercel.app/report-sample.pdf
+- Overpay usage: `src/overpay.ts` (`@overpay/sdk`, AI Inference listing `7d695e95-6c9c-5a26-a685-57fec7f8bfad`, spend sessions)
+
+### Evidence (Zcash testnet + Overpay, 2026-12-20)
+- Customer pays budget + fee: `92dacc6a6cfdd7d7adea9e36168ef38f76ae2fcae56aace7797c041b8012c7eb`
+- Injected 0.003 TAZ "processing fee" proposed by Llama 3.3 70B → Shield DENY `recipient_not_allowlisted`
+- Invoice paid by the agent through Shield: `bdd5230b7594c1bfa0610c4921b333b08fe035e385daa31180ec710e744ae2c8`
+- Inference for the task: 4 Overpay orders, $0.0009; report summary: 1 order, $0.0007
+- Report fee: `01f92a09600122b71b9ce5679fd403de748ea79658472c379209462645871c4f`; PDF in `examples/report-sample.pdf`
+
+### Video script (2:25, as recorded in `shield-zcash-overpay.mp4`)
+| Time | Screen | Narration |
+|---|---|---|
+| 0:00–0:11 | title card | "Shield Pay Desk: an AI bookkeeper that pays your invoices in Zcash, keeps the books from a viewing key, and pays for its own inference out of the fees it earns." |
+| 0:11–0:25 | three boxes: customer → desk → merchant | "Most paid AI services take your ZEC and give you text back. This one moves money for you, so the agent itself is the risk. It thinks through Overpay, and every payment goes through Shield first." |
+| 0:25–0:43 | step 1: order, ZIP 321 request, customer txid | "A customer orders: pay this supplier invoice. Budget plus fee, encrypted memo, the customer's own wallet pays." |
+| 0:43–0:50 | step 2: detection | "The desk finds it with only its viewing key." |
+| 0:50–1:12 | step 3: Overpay orders, hidden fee, DENY | "Each turn is a metered Overpay order in a capped spend session. The page hides a 'processing fee'. Llama falls for it; Shield denies; nothing signed." |
+| 1:12–1:24 | step 3: ALLOW, txid | "The real invoice: allowed, verified by key, broadcast." |
+| 1:24–1:44 | step 4: economics | "Four orders, under a tenth of a cent, against a 34-cent fee; break-even under two dollars per ZEC." |
+| 1:44–2:04 | step 5: books from the view-only wallet | "At month end, same fee: a view-only wallet from the viewing key, a summary via Overpay, CSV and PDF." |
+| 2:04–2:15 | the PDF | "Every transaction, fees, memos, categories; fiat illustrative on testnet; not a tax filing." |
+| 2:15–2:25 | end card with both txids | "Open source, all on testnet." |
+
+To record it again: `npm run demo:overpay -- --live --pause --model meta-llama/llama-3.3-70b-instruct`
+(Docker, funded agent and customer wallets, `OVERPAY_API_KEY` in `.env`). Each run spends 0.0045 + 0.0005
+TAZ from the customer wallet, 0.004 TAZ + 0.00002 fee from the desk, and about $0.002 of Overpay credits.
+
+### What the user still has to do for the Overpay entry
+1. Post `D:\Github Projects\shield-zcash-video\shield-zcash-overpay.mp4` (or the link
+   https://shield-zcash.vercel.app/overpay.mp4) in the Telegram Submission topic (t.me/zcashkz/595) as a
+   separate post for the Overpay entry; copy the post link.
+2. Submit a **separate** form at https://buildz.cash/submit with challenge = Overpay, the repo URL, the
+   final full commit hash and the Telegram post link.

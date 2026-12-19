@@ -154,3 +154,49 @@ export function taskEconomics(feeZec: number, inferenceCents: number, zecUsd?: n
     tasksPerFee: feeUsd !== undefined && inferenceCents > 0 ? feeUsd / (inferenceCents / 100) : undefined,
   };
 }
+
+/**
+ * One plain text generation (no tools) inside a spend session, with what it cost. An order the provider
+ * could not serve (`upstream_unavailable`, nothing charged) is retried once, then on `fallbackModel`.
+ */
+export async function overpayText(session: TurnSession, model: string, system: string, user: string, maxTokens = 2000, fallbackModel = "openai/gpt-5-mini"): Promise<{ text: string; charge: OverpayCharge }> {
+  let lastErr: Error | undefined;
+  for (const m of [model, model, fallbackModel]) {
+    try {
+      return await overpayTextOnce(session, m, system, user, maxTokens);
+    } catch (e) {
+      lastErr = e as Error;
+      if (!/not delivered/.test(lastErr.message)) throw lastErr;
+    }
+  }
+  throw lastErr!;
+}
+
+async function overpayTextOnce(session: TurnSession, model: string, system: string, user: string, maxTokens: number): Promise<{ text: string; charge: OverpayCharge }> {
+  const t0 = Date.now();
+  const done = await session.turn({ buyerNote: { model, messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: maxTokens } });
+  const raw = done.order.delivered_content;
+  if (!raw) {
+    const rej = (done.order as { rejection?: { reason_code?: string } | null }).rejection;
+    throw new Error(`Overpay order ${done.order.id} was not delivered${rej?.reason_code ? ` (${rej.reason_code})` : ""}`);
+  }
+  const d = JSON.parse(raw) as Delivered;
+  if (d.error) throw new Error(`Overpay inference failed${d.reason_code ? `: ${d.reason_code}` : ""}`);
+  return {
+    text: (d.description ?? "").trim(),
+    charge: { orderId: done.order.id, orderUrl: done.order.order_url ?? undefined, model: d.model ?? model, inputTokens: d.usage?.prompt_tokens ?? 0, outputTokens: d.usage?.completion_tokens ?? 0, chargedCents: d.charged_cents ?? 0, ms: Date.now() - t0 },
+  };
+}
+
+/** Net inference spend (USD cents) in [from, to) from the Overpay credit ledger: AI Inference payments minus their refunds. */
+export function inferenceSpendCents(entries: { type?: string; amount_cents?: number; created_at?: string; order_title?: string | null }[], from: string, to: string): { cents: number; orders: number } {
+  let cents = 0;
+  const orders = new Set<string>();
+  for (const e of entries as { type?: string; amount_cents?: number; created_at?: string; order_title?: string | null; order_id?: string }[]) {
+    if (e.order_title !== "AI Inference" || !e.created_at || e.created_at < from || e.created_at >= to) continue;
+    if (e.type === "spend") cents += e.amount_cents ?? 0;
+    else if (e.type === "refund") cents -= e.amount_cents ?? 0;
+    if (e.order_id) orders.add(e.order_id);
+  }
+  return { cents, orders: orders.size };
+}

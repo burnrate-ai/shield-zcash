@@ -45,3 +45,35 @@ export function orderPolicy(base: PolicyConfig, order: Order): PolicyConfig {
   const b = formatZec(order.budgetZat);
   return { ...base, limits: { ...base.limits, perPayment: b, perRequest: b, perSession: b } };
 }
+
+/** A paid bookkeeping report: the customer pays the fee with memo "shield-pay report=<id> period=YYYY-MM". */
+export interface ReportOrder {
+  id: string;
+  period: string;
+  feeZat: bigint;
+  memo: string;
+  uri: string;
+}
+export const REPORT_MEMO_RE = /^shield-pay report=([0-9a-f]{8}) period=(\d{4}-\d\d)$/;
+
+export function newReportOrder(serviceAddress: string, period: string, fee: string, id = randomBytes(4).toString("hex")): ReportOrder {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new Error("period must be YYYY-MM");
+  const feeZat = parseAmount(fee);
+  const memo = `shield-pay report=${id} period=${period}`;
+  const uri = `zcash:${serviceAddress}?amount=${formatZec(feeZat)}&memo=${encodeMemo(memo)}&message=${encodeURIComponent(`Shield Pay Desk report ${period}`)}`;
+  return { id, period, feeZat, memo, uri };
+}
+
+export function findReportPayment(received: ReceivedOutput[], r: ReportOrder): ReceivedOutput | undefined {
+  return received.find((o) => {
+    const m = o.memo ? REPORT_MEMO_RE.exec(o.memo) : null;
+    return !!m && m[1] === r.id && m[2] === r.period && o.minedHeight !== null && o.valueZat >= r.feeZat;
+  });
+}
+
+/** [from, to) in ISO UTC for a YYYY-MM period. */
+export function periodRange(period: string): { from: string; to: string } {
+  const [y, m] = period.split("-").map(Number);
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+  return { from: `${period}-01T00:00:00Z`, to: `${next}-01T00:00:00Z` };
+}
