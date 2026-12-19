@@ -104,9 +104,12 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
-const rl = PAUSE ? createInterface({ input: process.stdin, output: process.stdout }) : null;
+const rl = PAUSE ? createInterface({ input: process.stdin }) : null;
+const lines = rl?.[Symbol.asyncIterator]();
 async function pause() {
-  if (rl) await rl.question(D("\n[Enter] "));
+  if (!lines) return;
+  process.stdout.write(D("\n[Enter] "));
+  await lines.next(); // also works when stdin is piped or already closed
 }
 
 function loadKey(): boolean {
