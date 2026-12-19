@@ -1,0 +1,19 @@
+{
+  "network": "test",
+  "allowlist": [
+    {
+      "name": "campus-coffee",
+      "address": "utest1vl5aljevadekw3u0wxn3qum8tk7y2640j209qw6jhgs5hw3v430vm9y89sqw8nxeqpdmcapsym6hcu9g2a5wrvste02zfqhgkdg4m8vssgtqy5cp37mydhhwqq79mwt095nveexkpwkvcxnzchal9u2ls7raksc7ezd50h2v7lds367zan2nv4adhg7f2v3g9xddkzkdpn3uscralnu"
+    }
+  ],
+  "limits": {
+    "perPayment": "0.01",
+    "perRequest": "0.01",
+    "perSession": "0.03",
+    "maxRecipientsPerRequest": 1,
+    "maxPaymentsPerWindow": 3,
+    "windowSeconds": 600
+  },
+  "memo": { "denyPatterns": [] },
+  "trustedOrigins": ["owner", "agent"]
+}

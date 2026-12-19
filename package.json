@@ -1,0 +1,37 @@
+{
+  "name": "shield-zcash",
+  "version": "0.1.0",
+  "description": "Pre-sign policy guard for AI agents that hold a Zcash wallet: decides allow/deny before the wallet builds or signs, and verifies the built PCZT before signing.",
+  "main": "./dist/src/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:integration": "node --import tsx --test test/integration/*.test.ts",
+    "cli": "tsx src/cli.ts",
+    "demo": "tsx demo/agent.ts"
+  },
+  "author": "Burnrate (burnrate-ai)",
+  "license": "MIT",
+  "dependencies": {
+    "@noble/hashes": "^2.5.1",
+    "@scure/base": "^2.5.1",
+    "@scure/bip39": "^2.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/burnrate-ai/shield-zcash.git"
+  },
+  "bin": {
+    "shield-zcash": "./dist/src/cli.js"
+  }
+}

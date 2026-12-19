@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.wallet/
+.shield/
+*.pczt
+*.log
+.env

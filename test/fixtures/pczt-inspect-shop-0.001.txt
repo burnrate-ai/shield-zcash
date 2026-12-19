@@ -1,0 +1,11 @@
+2 Ironwood actions:
+- 0:
+  - Spend: Zero value (likely a dummy)
+  - Output: 12398000 zatoshis
+- 1:
+  - Spend: 12500000 zatoshis
+  - Output: 100000 zatoshis to utest1vl5aljevadekw3u0wxn3qum8tk7y2640j209qw6jhgs5hw3v430vm9y89sqw8nxeqpdmcapsym6hcu9g2a5wrvste02zfqhgkdg4m8vssgtqy5cp37mydhhwqq79mwt095nveexkpwkvcxnzchal9u2ls7raksc7ezd50h2v7lds367zan2nv4adhg7f2v3g9xddkzkdpn3uscralnu
+
+TxID: 6f450b7b26bc46abd1b22ed559643156b2a3311a5ea7548a45df5ea1836009c4
+Version: V6
+Sighash for shielded components: c4096083a15edf458a54a75e1a31a3b256316459d52eb2d1ab46bc267b0b456f

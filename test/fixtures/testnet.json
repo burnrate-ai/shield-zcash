@@ -1,0 +1,16 @@
+{
+  "_comment": "Public testnet receive addresses generated with zcash-devtool for the demo. Public addresses only; no keys.",
+  "agentWallet": "utest162yywhndr6rskcha4segz7qulu0frrvtd24e3cdcwq9pgqrw5x69cw0nfj6ya2nagtp0ykhdsvhdav28zzmpwkrqct82n705dfssav5ur3gpns80eqadf3zkpfxvf6ynz377zv0l78rnaeqqc7em7nc0ry8557228zx73npathcpwqv9rtqafgy8d5s6d5py3l5h7fe367wkgkur79k",
+  "shopWallet": "utest1vl5aljevadekw3u0wxn3qum8tk7y2640j209qw6jhgs5hw3v430vm9y89sqw8nxeqpdmcapsym6hcu9g2a5wrvste02zfqhgkdg4m8vssgtqy5cp37mydhhwqq79mwt095nveexkpwkvcxnzchal9u2ls7raksc7ezd50h2v7lds367zan2nv4adhg7f2v3g9xddkzkdpn3uscralnu",
+  "zip321SaplingExample": "ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez",
+  "zip321TransparentExample": "tmEZhbWHTpdKMw5it8YDspUXSMGQyFwovpU",
+  "devtoolInspect": {
+    "shopOrchardOnly": "utest1ngxurwx98r898rc37uc9lh7g40tng035t0my7ech0eru7th0xku4am4ltmlghjqrvsk67kddddknqhtxfwaqzzaty0sh5kcwecv9yp97",
+    "shopSapling": "ztestsapling1npyuq8d9ry5r4er5gg8xk2d64u023vvqxevz2wamg9eu84hdrrp45lju5xcaghsv4ptvqfvnh3s",
+    "shopTransparent": "tmYbMc5bwGZda4hU8BXJxmbqg6P3f2G6Uqf",
+    "exampleTex": "textest1x56u6905yzdx32fdrhx4n62f6mr9dlye77rhed"
+  },
+  "_devtool": "Receivers in devtoolInspect were produced by zcash-devtool inspect (commit 8bb1378) and are an independent cross-check of the Shield decoder.",
+  "lookalikeShop": "utest1vl5awkc0k8fp5w06akl6hg72x0um5u2lspnccfnjjs5qj3mcd4ul23gh5s5r3t0m54dgqm7cdar8tadsmwh6f0xddsz4zc3y3a0hamjjjdhcn3pr23dw4tz8t6jpsyk3nzgt8am7fd4new328q0q86sanar3z8nfqk700ugtggkptu2t",
+  "_lookalike": "lookalikeShop was brute-forced by scripts/make-lookalike.ts: same first characters as shopWallet, random receivers nobody controls."
+}

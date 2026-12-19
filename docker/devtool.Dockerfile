@@ -1,0 +1,15 @@
+# Builds zcash-devtool (https://github.com/zcash/zcash-devtool), the official
+# librustzcash-based CLI wallet that Shield for Zcash drives on testnet.
+# Pinned to a known commit so the build is reproducible.
+FROM rust:1-bookworm AS build
+ARG DEVTOOL_REV=8bb1378341765f2f0c88499a0b35581f24c905c1
+RUN apt-get update && apt-get install -y --no-install-recommends protobuf-compiler clang && rm -rf /var/lib/apt/lists/*
+RUN git clone https://github.com/zcash/zcash-devtool.git /src && cd /src && git checkout ${DEVTOOL_REV}
+WORKDIR /src
+RUN cargo build --release --locked && strip target/release/zcash-devtool
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=build /src/target/release/zcash-devtool /usr/local/bin/zcash-devtool
+WORKDIR /wallet
+ENTRYPOINT ["zcash-devtool"]
