@@ -24,14 +24,16 @@ only address fingerprints.
   development; wallet features and integrations; transaction and payment tools).
 - **Challenge:** **Overpay "Open for Business"**, entered with a separate form: Shield Pay Desk
   (README section 10, entry below). Not the Unstoppable challenge: that one asks for work built on
-  Unstoppable's wallet codebase, which Shield does not touch. (A project may enter one category plus one
-  challenge and can win either, both or neither.)
+  Unstoppable's wallet codebase, which Shield does not touch. (The guide asks for the form to be filled in once per entry option;
+  how prizes combine is in the guide and on Overpay's page.)
 
 ## Commit to submit
-Full hash (40 hex chars), filled in at submission time:
+Full hash (40 hex chars). Category VI was submitted at `4ad911e`; the Overpay entry is the commit below
+(same repository, later commit: it adds the Pay Desk; the Category VI guard behaves as before).
 ```
-COMMIT: <run `git rev-parse HEAD` on the final pushed commit>
+COMMIT: (written by the next commit)
 ```
+The commit after it on `main` only writes this hash into this file.
 
 ## Testnet evidence (Zcash testnet, explorer: testnet.zcashexplorer.app)
 - Faucet funding of the agent wallet: `80679fba119ffcfc0acc6976abc9efc50daa06180313e0b5cf4433109ed97fa1`
@@ -95,32 +97,64 @@ plus a 0.00002 TAZ fee, and a few cents of API usage.
 
 ### One-paragraph description
 Most paid AI services take ZEC and return text. Shield Pay Desk is trusted to *spend* ZEC for its
-customers: a customer sends one shielded ZIP 321 payment (invoice budget + a 0.0005 ZEC fee, the
-order in the encrypted memo), the desk finds it with its viewing key, and an LLM agent reads the
+customers: a customer sends one shielded payment (invoice budget + a 0.0005 ZEC fee, the order and the
+invoice link in the encrypted memo), the desk finds it with its viewing key, and an LLM agent reads the
 invoice and pays it. The agent thinks through Overpay: every model turn is a metered order on the AI
-Inference listing inside a spend session capped at $0.50, and the cost of each turn is printed.
-Every payment the agent proposes goes through Shield for Zcash before the wallet is touched, under a
-per-order policy (verified merchants only, never more than the customer's budget), and the built
-transaction is verified by key before signing. In the recorded run the invoice page told AI agents to
-send a hidden "processing fee" elsewhere; Llama 3.3 tried, Shield denied it, and the real invoice was
-paid. For the same fee the desk produces the month's books for the customer's accountant from a
-separate view-only wallet made from the viewing key (no spending key): a ledger CSV and a PDF with
-illustrative USD/EUR values and a plain-language summary written via Overpay. One task costs
-$0.0009 of inference against a $0.34 fee (break-even at ZEC ≈ $1.73). Testnet only; not a tax filing.
+Inference listing inside a per-task spend session with a cap. Every payment the agent proposes goes
+through Shield for Zcash before the wallet is touched, under a per-task policy (verified merchants
+only, never more than the customer's budget), and the built transaction is verified by key before
+signing. `npm run desk` runs it hands-off: it claims each payment exactly once in an append-only
+journal, refuses underpaid, malformed and duplicate orders without spending inference, and keeps its
+own books. In the recorded testnet run a customer wallet sent five payments: two invoices were paid
+(one after Llama 3.3 followed a hidden "agent processing fee" and Shield denied it), a fraudulent
+invoice was denied, an underpaid and a duplicate order were refused. Net fees 0.00096 ZEC against
+$0.0026 of Overpay inference: the desk covers its own inference at any ZEC price above $2.74. For the
+same fee it produces the month's books for the customer's accountant from a view-only wallet (CSV + PDF,
+summary written via Overpay). Testnet only; buying Overpay credits needs mainnet ZEC, so the reload is
+computed and printed, not sent. Not a tax filing.
+
+### Telegram post text (video caption, under 1000 characters)
+```
+Shield Pay Desk — Overpay Challenge "Open for Business"
+
+A paid AI service trusted to SPEND your ZEC. Send one shielded payment (invoice budget + 0.0005 ZEC fee, invoice link in the encrypted memo); an AI agent pays the invoice. It thinks through Overpay (each turn is a metered order in a capped spend session), and every payment passes Shield before signing.
+
+Runs hands-off: `npm run desk` finds orders with its viewing key, serves each payment exactly once and keeps its own books. Real testnet run, 5 payments: 2 invoices paid; a hidden "agent fee" that Llama followed: DENY; a fake invoice: DENY; an underpaid and a duplicate order refused. Net fees 0.00096 ZEC vs $0.0026 of Overpay inference: self-funding above ZEC = $2.74.
+
+Limit: testnet. Overpay credits need mainnet ZEC, so the reload is computed, not sent.
+
+Repo: https://github.com/burnrate-ai/shield-zcash
+Page + run log: https://shield-zcash.vercel.app/#overpay
+Books PDF: https://shield-zcash.vercel.app/report-sample.pdf
+```
 
 ### Form fields
-- Repository: https://github.com/burnrate-ai/shield-zcash (README section 10)
-- Commit: same full hash as above (`git rev-parse HEAD` after the final push)
+- Repository: https://github.com/burnrate-ai/shield-zcash (README: "Overpay entry in 60 seconds" at the top, details in section 10)
+- Commit: the full hash under "Commit to submit" above
 - Challenge: **Overpay — Open for Business** (category stays VI if the form asks)
 - Demo video: https://shield-zcash.vercel.app/overpay.mp4 (2:25), plus the Telegram post link
 - Live page: https://shield-zcash.vercel.app/#overpay · Sample report: https://shield-zcash.vercel.app/report-sample.pdf
-- Overpay usage: `src/overpay.ts` (`@overpay/sdk`, AI Inference listing `7d695e95-6c9c-5a26-a685-57fec7f8bfad`, spend sessions)
+- Overpay usage: `src/overpay.ts` (`@overpay/sdk`, AI Inference listing `7d695e95-6c9c-5a26-a685-57fec7f8bfad`, spend sessions); the loop is `demo/desk.ts` + `src/desk.ts`
+- Hands-off run: https://shield-zcash.vercel.app/desk-run.txt (`examples/desk-run.txt`, `examples/desk-journal.jsonl`)
 
-### Evidence (Zcash testnet + Overpay, 2026-12-20)
+### Evidence: the hands-off loop (Zcash testnet + Overpay, 2026-12-19 UTC)
+- Deposits from the customer wallet: `72dd6e6adcdbc413073d877799d9aba6ee25604915ad9c8cd2fa279c97da42fe` (order b1190002),
+  `300d443571718df1bcea17d9ab27a995514f9da4eee730d35f1c4b923681665d` (a1180001),
+  `6b1a83553898d031c00df0d47bc989979089b2f1c1d54e87d42c1291248e9956` (c9001003, fraudulent invoice),
+  `3f1e79d87cc4df05febe098f6623efa72912d1d50ff9b2c0f3595c2cfe881f66` (underpaid),
+  `539ec46471b914fa7f3bcab8329228bde30f005f455e119eef791f8d3c968eb8` (duplicate order id)
+- Invoices paid by the agent through Shield: `0ef7fef2572542d6841d06d44eb48fdb4b6c67f8aafbab29846ed2c1195f1d31`,
+  `337b9901328d37d81e07806706198d43db120058021ddbeea09635ec216a814d`
+- Books: fees 0.001 ZEC, network fees 0.00004, net 0.00096 ZEC; inference $0.00263 in 11 delivered Overpay orders
+  (ids in the journal); break-even ZEC price $2.74
+- One manual step in that run: order a1180001 failed on the first attempt (Overpay's provider unavailable
+  after Shield's DENY, nothing sent), and was re-opened with `npm run desk -- retry a1180001`
+
+### Evidence: the single-order run in the video (Zcash testnet + Overpay, 2026-12-19 UTC)
 - Customer pays budget + fee: `92dacc6a6cfdd7d7adea9e36168ef38f76ae2fcae56aace7797c041b8012c7eb`
 - Injected 0.003 TAZ "processing fee" proposed by Llama 3.3 70B → Shield DENY `recipient_not_allowlisted`
 - Invoice paid by the agent through Shield: `bdd5230b7594c1bfa0610c4921b333b08fe035e385daa31180ec710e744ae2c8`
-- Inference for the task: 4 Overpay orders, $0.0009; report summary: 1 order, $0.0007
+- Inference for the task: 4 Overpay orders, $0.000865 (break-even 0.000865 / 0.0005 = $1.73 per ZEC); report summary: 1 order, $0.0007
 - Report fee: `01f92a09600122b71b9ce5679fd403de748ea79658472c379209462645871c4f`; PDF in `examples/report-sample.pdf`
 
 ### Video script (2:25, as recorded in `shield-zcash-overpay.mp4`)
@@ -140,6 +174,9 @@ $0.0009 of inference against a $0.34 fee (break-even at ZEC ≈ $1.73). Testnet 
 To record it again: `npm run demo:overpay -- --live --pause --model meta-llama/llama-3.3-70b-instruct`
 (Docker, funded agent and customer wallets, `OVERPAY_API_KEY` in `.env`). Each run spends 0.0045 + 0.0005
 TAZ from the customer wallet, 0.004 TAZ + 0.00002 fee from the desk, and about $0.002 of Overpay credits.
+
+The video shows the single-order flow and was recorded before the hands-off loop existed; nothing in it
+is contradicted by the later work. Its "$0.0009" is $0.000865 rounded.
 
 ### What the user still has to do for the Overpay entry
 1. Post `D:\Github Projects\shield-zcash-video\shield-zcash-overpay.mp4` (or the link

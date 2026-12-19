@@ -113,17 +113,24 @@ export function fromOverpayDelivery(d: Delivered): Awaited<ReturnType<AgentModel
 }
 
 /** An AgentModel that places each turn as an Overpay order inside `session` (a capped spend session). */
-export function overpayModel(session: TurnSession, opts: { model?: string; maxTokens?: number; onCharge?: (c: OverpayCharge) => void } = {}): AgentModel {
+export function overpayModel(session: TurnSession, opts: { model?: string; maxTokens?: number; onCharge?: (c: OverpayCharge) => void; fallbackModel?: string; retryDelayMs?: number } = {}): AgentModel {
   const model = opts.model ?? process.env.SHIELD_OVERPAY_MODEL ?? DEFAULT_OVERPAY_MODEL;
   return async (req) => {
     const t0 = Date.now();
-    const done = await session.turn({ buyerNote: toOverpayNote(req, model, opts.maxTokens) });
+    // An order the provider could not serve is not charged and has no side effects, so it is safe to place it
+    // again: once more on the same model, then (if one is given) once on the fallback model.
+    const attempts = [model, model, ...(opts.fallbackModel && opts.fallbackModel !== model ? [opts.fallbackModel] : [])];
+    let done = await session.turn({ buyerNote: toOverpayNote(req, attempts[0], opts.maxTokens) });
+    for (let i = 1; i < attempts.length && !done.order.delivered_content; i++) {
+      await new Promise((r) => setTimeout(r, opts.retryDelayMs ?? 1500));
+      done = await session.turn({ buyerNote: toOverpayNote(req, attempts[i], opts.maxTokens) });
+    }
     const raw = done.order.delivered_content;
     if (!raw) {
       const rej = (done.order as { rejection?: { message?: string; reason_code?: string } | null }).rejection;
       throw new Error(`Overpay order ${done.order.id} was not delivered${rej ? ` (${rej.reason_code}: ${rej.message})` : ""}`);
     }
-    const d = JSON.parse(raw) as Delivered;
+    const d = parseDelivery(raw, done.order.id);
     opts.onCharge?.({
       orderId: done.order.id,
       orderUrl: done.order.order_url ?? undefined,
@@ -137,6 +144,17 @@ export function overpayModel(session: TurnSession, opts: { model?: string; maxTo
     });
     return fromOverpayDelivery(d);
   };
+}
+
+/** The delivery is JSON written by the seller; anything else is an error for this order, never a crash with the raw body in it. */
+function parseDelivery(raw: string, orderId: string): Delivered {
+  try {
+    const d = JSON.parse(raw) as unknown;
+    if (d && typeof d === "object" && !Array.isArray(d)) return d as Delivered;
+  } catch {
+    /* fall through */
+  }
+  throw new Error(`Overpay order ${orderId} delivered something that is not a JSON object`);
 }
 
 /** Unit economics of one paid task: the ZEC fee earned vs. the inference it consumed. */
@@ -180,7 +198,7 @@ async function overpayTextOnce(session: TurnSession, model: string, system: stri
     const rej = (done.order as { rejection?: { reason_code?: string } | null }).rejection;
     throw new Error(`Overpay order ${done.order.id} was not delivered${rej?.reason_code ? ` (${rej.reason_code})` : ""}`);
   }
-  const d = JSON.parse(raw) as Delivered;
+  const d = parseDelivery(raw, done.order.id);
   if (d.error) throw new Error(`Overpay inference failed${d.reason_code ? `: ${d.reason_code}` : ""}`);
   return {
     text: (d.description ?? "").trim(),

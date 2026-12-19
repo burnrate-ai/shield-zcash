@@ -20,6 +20,8 @@ export interface PayResult {
   executed: boolean;
   txid?: string;
   pcztVerified?: boolean;
+  /** Network fee of the broadcast transaction, read from the verified PCZT. */
+  feeZat?: bigint;
   error?: string;
 }
 
@@ -81,7 +83,7 @@ export class Shield {
         network: this.policy.network,
       });
       appendLog(this.logPath, { event: "executed", requestHash: decision.requestHash, txid: r.txid, detail: r.verified ? "pczt verified" : "wallet pay" });
-      return { decision, executed: true, txid: r.txid, pcztVerified: r.verified };
+      return { decision, executed: true, txid: r.txid, pcztVerified: r.verified, feeZat: r.facts?.fee };
     } catch (e) {
       const mismatch = (e as { pcztMismatch?: string[] }).pcztMismatch;
       appendLog(this.logPath, {

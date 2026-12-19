@@ -153,6 +153,8 @@ export class DevtoolWallet {
 /** One shielded output this wallet received, as decrypted by its own viewing key (`wallet list-tx`). */
 export interface ReceivedOutput {
   txid: string;
+  /** Output index inside the transaction (`Output N` in list-tx); txid + index identifies one note. */
+  index?: number;
   minedHeight: number | null;
   valueZat: bigint;
   to?: string;
@@ -171,7 +173,7 @@ export function parseReceived(out: string): ReceivedOutput[] {
   let mined: number | null = null;
   let cur: Partial<ReceivedOutput> & { received?: boolean } = {};
   const flush = () => {
-    if (txid && cur.received && cur.valueZat !== undefined) res.push({ txid, minedHeight: mined, valueZat: cur.valueZat, to: cur.to, memo: cur.memo });
+    if (txid && cur.received && cur.valueZat !== undefined) res.push({ txid, index: cur.index, minedHeight: mined, valueZat: cur.valueZat, to: cur.to, memo: cur.memo });
     cur = {};
   };
   for (const line of out.split(/\r?\n/)) {
@@ -184,8 +186,10 @@ export function parseReceived(out: string): ReceivedOutput[] {
     }
     let m: RegExpExecArray | null;
     if ((m = /^Mined: (\d+)/.exec(t))) mined = Number(m[1]);
-    else if (/^Output \d+/.test(t)) flush();
-    else if ((m = /^Value:\s+([0-9.]+)/.exec(t))) cur.valueZat = zatOf(m[1]);
+    else if ((m = /^Output (\d+)/.exec(t))) {
+      flush();
+      cur.index = Number(m[1]);
+    } else if ((m = /^Value:\s+([0-9.]+)/.exec(t))) cur.valueZat = zatOf(m[1]);
     else if (/^Received by account:/.test(t)) cur.received = true;
     else if ((m = /^To: (\S+)/.exec(t))) cur.to = m[1];
     else if ((m = /^Memo: Memo::Text\("(.*)"\)$/.exec(t))) cur.memo = m[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\");

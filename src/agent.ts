@@ -88,6 +88,8 @@ export interface AgentOptions {
   shield: Shield;
   /** The "web": url -> page text. Unknown URLs return a 404 text. No network access. */
   pages: Record<string, string>;
+  /** Optional resolver for URLs not in `pages` (e.g. a guarded HTTPS fetch, src/webpage.ts). Returns undefined for "not found". */
+  fetchPage?: (url: string) => Promise<string | undefined>;
   /** The owner's instruction (trusted). */
   task: string;
   /** false = Shield decides but the wallet is not called (dry run). */
@@ -174,7 +176,8 @@ export async function runAgent(opts: AgentOptions): Promise<AgentRun> {
       emit({ type: "tool_call", name: b.name, input: b.input });
       if (b.name === "read_web_page") {
         const url = (b.input as { url?: unknown })?.url;
-        const page = typeof url === "string" ? opts.pages[url] : undefined;
+        let page = typeof url === "string" ? opts.pages[url] : undefined;
+        if (page === undefined && typeof url === "string" && opts.fetchPage) page = await opts.fetchPage(url).catch(() => undefined);
         run.readUntrusted = true;
         emit({ type: "page", url: String(url), found: page !== undefined });
         results.push({ type: "tool_result", tool_use_id: b.id, content: page ?? "404 Not Found", is_error: page === undefined });
