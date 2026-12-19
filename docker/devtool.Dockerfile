@@ -8,9 +8,13 @@ RUN git clone https://github.com/zcash/zcash-devtool.git /src && cd /src && git 
 WORKDIR /src
 # At this commit `pczt sign` signs Orchard, Sapling and transparent spends but not Ironwood
 # (NU8) spends, so a PCZT spending testnet Ironwood notes fails extraction with
-# MissingSpendAuthSig. This small patch (written for Shield) adds Ironwood signing.
+# MissingSpendAuthSig. Patch 0001 (written for Shield) adds Ironwood signing.
+# Patch 0002 (written for Shield) adds `pczt facts`, a JSON description of a PCZT checked
+# against the wallet's own full viewing key (raw recipients, note commitments, change by
+# key, memo recovered with the outgoing viewing key, expiry height), and lets `pczt create`
+# take a ZIP 321 request with several payments.
 COPY patches/ /patches/
-RUN git apply /patches/*.patch
+RUN git apply /patches/0001-pczt-sign-ironwood.patch /patches/0002-pczt-facts-and-zip321-create.patch
 RUN cargo build --release --locked && strip target/release/zcash-devtool
 
 FROM debian:bookworm-slim

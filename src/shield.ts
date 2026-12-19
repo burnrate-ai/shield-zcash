@@ -76,6 +76,9 @@ export class Shield {
         allowPoolCrossing: this.policy.allowPoolCrossing,
         maxFeeZat: this.policy.maxFeeZat,
         maxFeeMultiple: this.policy.maxFeeMultiple,
+        maxExpiryDelta: this.policy.maxExpiryDelta,
+        allowUnverifiedSaplingMemo: this.policy.allowUnverifiedSaplingMemo,
+        network: this.policy.network,
       });
       appendLog(this.logPath, { event: "executed", requestHash: decision.requestHash, txid: r.txid, detail: r.verified ? "pczt verified" : "wallet pay" });
       return { decision, executed: true, txid: r.txid, pcztVerified: r.verified };

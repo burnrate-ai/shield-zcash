@@ -154,3 +154,18 @@ test("record() refuses denied decisions and policy rejects wrong-network allowli
   assert.throws(() => record(newSession(), d));
   assert.throws(() => compilePolicy({ ...cfg, network: "main" }), /not a mainnet address/);
 });
+
+test("split by re-encoding: the same recipient under two different addresses in one request is refused", () => {
+  const wide: PolicyConfig = { ...cfg, limits: { ...cfg.limits, maxRecipientsPerRequest: 2, perRequest: "0.02" } };
+  const d = evaluate(compilePolicy(wide), newSession(), { request: `zcash:?address=${SHOP}&amount=0.009&address.1=${fx.devtoolInspect.shopOrchardOnly}&amount.1=0.009`, origin: "agent" });
+  assert.equal(d.allow, false);
+  assert.ok(d.reasons.some((r) => r.code === "split_payment" && /same recipient under two different addresses/.test(r.message)));
+});
+
+test("split by re-encoding across requests: an Orchard-only form of the shop's address does not reset the per-recipient count", () => {
+  let s = newSession();
+  const first = evaluate(P, s, { request: pay(SHOP, "0.007"), origin: "agent" }, 1_000_000);
+  assert.equal(first.allow, true);
+  s = record(s, first, 1_000_000);
+  assert.ok(codes({ request: pay(fx.devtoolInspect.shopOrchardOnly, "0.007"), origin: "agent" }, s, 1_001_000).includes("split_payment"));
+});

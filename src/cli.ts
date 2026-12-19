@@ -64,7 +64,8 @@ async function main(argv: string[]) {
       if (!request) throw new Error(`usage: shield-zcash ${cmd} [--policy p.json] [--origin owner|agent|web|...] "zcash:..."`);
       const wallet = cmd === "pay" ? walletFromEnv() : undefined;
       const shield = Shield.fromFile(policyPath, { dataDir, sessionId: session, wallet });
-      const proposal = request.trim().startsWith("{") ? { origin, ...JSON.parse(request) } : { request, origin };
+      // The origin comes from the host (the --origin flag), never from the request body.
+      const proposal = request.trim().startsWith("{") ? { ...JSON.parse(request), origin } : { request, origin };
       if (cmd === "check") {
         const d = shield.check(proposal, { commit: false });
         printDecision(d);

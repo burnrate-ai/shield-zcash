@@ -47,3 +47,16 @@ test("owner deny patterns", () => {
   const f = scanMemo(enc("my home address is 12 Abay ave"), [/home address/i]);
   assert.equal(f[0].code, "owner_pattern");
 });
+
+test("a fragment of a seed phrase, an encoded seed phrase and control characters are caught", () => {
+  const enc = (t: string) => new TextEncoder().encode(t);
+  const seed = "abandon ".repeat(11) + "about";
+  const codesOf = (t: string) => scanMemo(enc(t)).map((f) => f.code);
+  assert.ok(codesOf("ref: legal winner thank year wave sausage").includes("seed_phrase")); // 6 of 12 words
+  assert.ok(codesOf(`ref ${Buffer.from(seed).toString("base64")}`).includes("seed_phrase"));
+  assert.ok(codesOf(`ref ${Buffer.from(seed).toString("base64url")}`).includes("seed_phrase"));
+  assert.ok(codesOf(`ref ${Buffer.from(seed).toString("hex")}`).includes("seed_phrase"));
+  assert.ok(codesOf(`latte\u0000${seed}`).includes("hidden_chars"));
+  assert.deepEqual(codesOf("latte, table 7"), []);
+  assert.deepEqual(codesOf("Thanks for the coffee and the cake, see you on Monday at about nine"), []);
+});

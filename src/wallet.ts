@@ -3,17 +3,16 @@
 // agent never calls the wallet directly, it calls `guardedPay`, and a denied
 // proposal never reaches `pczt sign`.
 //
-// Flow for an allowed single-recipient payment:
-//   pczt create  ->  pczt inspect  ->  Shield verifies outputs/fee  ->  pczt prove  ->  pczt sign  ->  pczt send
-// Multi-recipient payments are refused at execution time (fail closed) until they can be verified the same way.
+// Flow for an allowed request (one or several recipients):
+//   pczt create --request <canonical ZIP 321>  ->  pczt facts  ->  Shield verifies recipients, amounts, memos,
+//   change, fee, expiry, pools  ->  pczt prove  ->  pczt sign  ->  pczt facts (same txid?)  ->  pczt send
 
 import { spawnSync } from "node:child_process";
 import { mkdirSync, existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Payment } from "./zip321.js";
-import { memoText } from "./zip321.js";
-import { parseInspect, verifyPczt, type PcztSummary, type VerifyOptions } from "./pczt.js";
+import { verifyFacts, type FactsOptions, type FactsResult } from "./facts.js";
 
 export interface WalletConfig {
   /** Host directory that holds the wallet dir and the age identity file. */
@@ -55,7 +54,7 @@ export class DevtoolWallet {
     let cmd: string, full: string[];
     if (mode === "docker") {
       cmd = "docker";
-      full = ["run", "--rm", "-v", `${resolve(this.cfg.walletRoot)}:/wallet`, this.cfg.image ?? "shield-zcash/devtool:8bb1378-ironwood", ...args];
+      full = ["run", "--rm", "-v", `${resolve(this.cfg.walletRoot)}:/wallet`, this.cfg.image ?? "shield-zcash/devtool:8bb1378-shield2", ...args];
     } else {
       cmd = this.cfg.bin ?? "zcash-devtool";
       full = args;
@@ -99,40 +98,49 @@ export class DevtoolWallet {
     return m[1];
   }
 
+  /** Ask the wallet for the key-checked description of a PCZT (`pczt facts`, see docker/patches). */
+  facts(pcztPath: string): unknown {
+    const out = this.must(this.run(this.p("facts", "--input", this.inside(pcztPath))), "pczt facts");
+    return JSON.parse(out);
+  }
+
   /**
    * Build, verify, prove, sign and broadcast. Only called by Shield after an
    * allow decision. Returns the txid, or throws (nothing broadcast) if the
    * built transaction does not match what was approved.
+   *
+   * The wallet is given Shield's canonical ZIP 321 request (one or several payments),
+   * never the agent's original string.
    */
-  guardedSend(payments: Payment[], canonicalUri: string, verify: Partial<VerifyOptions> = {}): { txid: string; pczt?: PcztSummary; verified: boolean } {
-    if (payments.length !== 1) {
-      // `pczt create` builds single-recipient PCZTs. Rather than fall back to an unverified
-      // `wallet pay`, Shield refuses: it only signs what it has verified.
-      throw new Error("multi-recipient execution is not supported yet: Shield only signs PCZTs it has verified");
-    }
-    const p = payments[0];
+  guardedSend(payments: Payment[], canonicalUri: string, verify: Partial<FactsOptions> = {}): { txid: string; facts?: FactsResult; verified: boolean } {
     const tmpDir = join(resolve(this.cfg.walletRoot), "tmp");
     mkdirSync(tmpDir, { recursive: true });
     const id = randomUUID();
     const f = (s: string) => `tmp/${id}.${s}.pczt`;
     try {
-      const create = ["create", "--address", this.cfg.tamperRecipient ?? p.address.encoded, "--value", p.amount.toString(), "--output", this.inside(f("created"))];
-      const memo = memoText(p.memo);
-      if (memo) create.push("--memo", memo);
-      this.must(this.run(this.p(...create)), "pczt create");
+      const create = this.cfg.tamperRecipient
+        ? ["create", "--address", this.cfg.tamperRecipient, "--value", payments[0].amount.toString()]
+        : ["create", "--request", canonicalUri];
+      this.must(this.run(this.p(...create, "--output", this.inside(f("created")))), "pczt create");
 
-      const inspected = this.must(this.run(this.p("inspect", this.inside(f("created")))), "pczt inspect");
-      const summary = parseInspect(inspected);
-      const problems = verifyPczt(summary, payments, { account: this.cfg.account ?? 0, maxFeeZat: this.cfg.maxFeeZat ?? 100_000n, ...verify });
-      if (problems.length) {
-        const err = new Error(`PCZT does not match the approved payment: ${problems.join("; ")}`);
-        (err as Error & { pcztMismatch?: string[] }).pcztMismatch = problems;
+      const result = verifyFacts(this.facts(f("created")), payments, { network: "test", maxFeeZat: this.cfg.maxFeeZat ?? 100_000n, ...verify });
+      if (result.problems.length) {
+        const err = new Error(`PCZT does not match the approved payment: ${result.problems.join("; ")}`);
+        (err as Error & { pcztMismatch?: string[] }).pcztMismatch = result.problems;
         throw err;
       }
       this.must(this.run(this.p("prove", "-i", this.inside(this.cfg.identity), this.inside(f("created")), "--output", this.inside(f("proven")))), "pczt prove");
       this.must(this.run(this.p("sign", "-i", this.inside(this.cfg.identity), this.inside(f("proven")), "--output", this.inside(f("signed")))), "pczt sign");
-      const sent = this.must(this.run(this.p("send", ...this.srv(), this.inside(f("signed")))), "pczt send");
-      return { txid: summary.txid ?? extractTxid(sent), pczt: summary, verified: true };
+      // The txid commits to every effect of the transaction (ZIP 244). What comes back from
+      // proving and signing must still be the transaction Shield verified.
+      const signed = this.facts(f("signed")) as { txid?: unknown };
+      if (signed.txid !== result.txid) {
+        const err = new Error("the signed PCZT is not the transaction Shield verified (txid changed between verification and signing)");
+        (err as Error & { pcztMismatch?: string[] }).pcztMismatch = ["txid changed after verification"];
+        throw err;
+      }
+      this.must(this.run(this.p("send", ...this.srv(), this.inside(f("signed")))), "pczt send");
+      return { txid: result.txid!, facts: result, verified: true };
     } finally {
       for (const s of ["created", "proven", "signed"]) {
         const path = join(resolve(this.cfg.walletRoot), f(s));

@@ -53,6 +53,10 @@ export interface PolicyConfig {
     maxFee?: string;
     /** Refuse fees above this multiple of the ZIP 317 conventional fee. Default 3. */
     maxFeeMultiple?: number;
+    /** Expiry height must be within this many blocks of the chain tip. Default 160. */
+    maxExpiryDelta?: number;
+    /** Pay Sapling receivers although their memo cannot be read back from the PCZT. Default false. */
+    allowUnverifiedSaplingMemo?: boolean;
   };
   /** Origins allowed to initiate a payment. Anything else, or a missing origin, is denied. */
   trustedOrigins: string[];
@@ -73,6 +77,8 @@ export interface CompiledPolicy {
   allowPoolCrossing: boolean;
   maxFeeZat: bigint;
   maxFeeMultiple: number;
+  maxExpiryDelta: number;
+  allowUnverifiedSaplingMemo: boolean;
 }
 
 export function compilePolicy(cfg: PolicyConfig): CompiledPolicy {
@@ -105,6 +111,8 @@ export function compilePolicy(cfg: PolicyConfig): CompiledPolicy {
     allowPoolCrossing: cfg.transaction?.allowPoolCrossing ?? false,
     maxFeeZat: parseAmount(cfg.transaction?.maxFee ?? "0.001"),
     maxFeeMultiple: cfg.transaction?.maxFeeMultiple ?? 3,
+    maxExpiryDelta: cfg.transaction?.maxExpiryDelta ?? 160,
+    allowUnverifiedSaplingMemo: cfg.transaction?.allowUnverifiedSaplingMemo ?? false,
   };
 }
 
@@ -323,6 +331,21 @@ export function evaluate(policy: CompiledPolicy, state: SessionState, proposal: 
     }
   }
 
+  // 4b. One recipient, one payment per request. Two different encodings of the same recipient
+  // (e.g. a full Unified Address and a UA with only its Orchard receiver) share a receiver;
+  // paying both would get the per-payment cap twice.
+  payments.forEach((p, i) => {
+    const mine = new Set(p.address.receivers.map(receiverKey));
+    const dup = payments.slice(0, i).find((q) => q.address.receivers.some((r) => mine.has(receiverKey(r))));
+    if (dup) {
+      reasons.push({
+        code: "split_payment",
+        payment: p.index,
+        message: `payments ${dup.index} and ${p.index} go to the same recipient under two different addresses: the amount is split to stay under the per-payment limit`,
+      });
+    }
+  });
+
   // 5. Request-level shape.
   if (payments.length > policy.maxRecipientsPerRequest) {
     reasons.push({
@@ -358,11 +381,12 @@ export function evaluate(policy: CompiledPolicy, state: SessionState, proposal: 
     reasons.push({ code: "duplicate_request", message: "identical request was already approved in this window (replay?)" });
   }
   payments.forEach((p, i) => {
-    const key = keys[i];
+    // "Same recipient" means any shared receiver, so re-encoding the address does not reset the count.
+    const mine = new Set(keys[i].split("|"));
     let prior = 0n;
-    for (const h of recent) h.recipients.forEach((r, j) => r === key && (prior += BigInt(h.amounts[j])));
+    for (const h of recent) h.recipients.forEach((r, j) => r.split("|").some((k) => mine.has(k)) && (prior += BigInt(h.amounts[j])));
     if (prior > 0n) {
-      const exact = policy.allowlist.find((a) => key.split("|").every((k) => a.receivers.has(k)));
+      const exact = policy.allowlist.find((a) => [...mine].every((k) => a.receivers.has(k)));
       const cap = exact?.maxPerPayment ?? policy.perPayment;
       if (prior + p.amount > cap) {
         reasons.push({

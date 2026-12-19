@@ -54,6 +54,34 @@ export function longestMnemonicRun(text: string): number {
   return best;
 }
 
+/** A run this long is a seed phrase or a usable fragment of one: ordinary sentences break the run with words like "the", "to", "and". */
+export const MNEMONIC_RUN_LIMIT = 6;
+
+function scanText(norm: string, extraDeny: RegExp[], findings: MemoFinding[]): void {
+  const run = longestMnemonicRun(norm);
+  if (run >= MNEMONIC_RUN_LIMIT) findings.push({ code: "seed_phrase", detail: `memo contains ${run} consecutive BIP-39 words (looks like a seed phrase or a fragment of one)` });
+  for (const p of PATTERNS) if (p.re.test(norm)) findings.push({ code: p.code, detail: p.detail });
+  for (const tok of norm.split(/\s+/)) if (looksLikeWif(tok)) findings.push({ code: "private_key", detail: "WIF private key" });
+  for (const re of extraDeny) if (re.test(norm)) findings.push({ code: "owner_pattern", detail: `matches owner deny pattern ${re}` });
+}
+
+function decodings(tok: string): string[] {
+  const out: string[] = [];
+  const text = (b: Buffer) => {
+    try {
+      const t = new TextDecoder("utf-8", { fatal: true }).decode(b);
+      // Only printable text is worth rescanning.
+      if (t.length >= 12 && /^[\x20-\x7e\s]+$/.test(t)) out.push(t);
+    } catch {
+      /* not text */
+    }
+  };
+  if (/^(?:[0-9a-fA-F]{2})+$/.test(tok)) text(Buffer.from(tok, "hex"));
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(tok)) text(Buffer.from(tok, "base64"));
+  if (/^[A-Za-z0-9_-]+$/.test(tok)) text(Buffer.from(tok, "base64url"));
+  return [...new Set(out)];
+}
+
 export function scanMemo(memo: Uint8Array, extraDeny: RegExp[] = []): MemoFinding[] {
   const findings: MemoFinding[] = [];
   if (memo.length === 0) return findings;
@@ -73,10 +101,16 @@ export function scanMemo(memo: Uint8Array, extraDeny: RegExp[] = []): MemoFindin
   // Normalise: strip zero-width / bidi characters an attacker uses to split a secret.
   const norm = text.normalize("NFKC").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, "");
   if (norm !== text.normalize("NFKC")) findings.push({ code: "hidden_chars", detail: "memo contains invisible or bidi control characters" });
-  const run = longestMnemonicRun(norm);
-  if (run >= 12) findings.push({ code: "seed_phrase", detail: `memo contains ${run} consecutive BIP-39 words (looks like a seed phrase)` });
-  for (const p of PATTERNS) if (p.re.test(norm)) findings.push({ code: p.code, detail: p.detail });
-  for (const tok of norm.split(/\s+/)) if (looksLikeWif(tok)) findings.push({ code: "private_key", detail: "WIF private key" });
-  for (const re of extraDeny) if (re.test(norm)) findings.push({ code: "owner_pattern", detail: `matches owner deny pattern ${re}` });
+  // Control characters (an interior NUL hides whatever follows it from most wallet UIs).
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(norm)) findings.push({ code: "hidden_chars", detail: "memo contains control characters" });
+  scanText(norm, extraDeny, findings);
+  // One level of decoding: a secret wrapped in base64 / base64url / hex inside the memo text.
+  for (const tok of norm.match(/[A-Za-z0-9+/_=-]{24,}/g) ?? []) {
+    for (const decoded of decodings(tok)) {
+      const inner: MemoFinding[] = [];
+      scanText(decoded, extraDeny, inner);
+      for (const f of inner) findings.push({ code: f.code, detail: `${f.detail} (encoded inside the memo)` });
+    }
+  }
   return findings;
 }

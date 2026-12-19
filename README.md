@@ -153,7 +153,7 @@ git clone https://github.com/burnrate-ai/shield-zcash.git
 cd shield-zcash
 npm ci
 # the real wallet: zcash-devtool pinned to 8bb1378 + the Ironwood signing patch (first build ~10-20 min)
-docker build -t shield-zcash/devtool:8bb1378-ironwood -f docker/devtool.Dockerfile docker
+docker build -t shield-zcash/devtool:8bb1378-shield2 -f docker/devtool.Dockerfile docker
 ```
 
 No API keys or secrets are needed. Everything secret lives in `.wallet/` (gitignored).
@@ -170,13 +170,13 @@ npx tsx src/cli.ts address <any zcash address>  # receivers, network, pool a wal
 **With a real testnet wallet:**
 ```bash
 # 1. create the agent's testnet wallet (the seed is encrypted to .wallet/agent-identity.txt; never printed)
-docker run --rm -v "$PWD/.wallet:/wallet" shield-zcash/devtool:8bb1378-ironwood \
+docker run --rm -v "$PWD/.wallet:/wallet" shield-zcash/devtool:8bb1378-shield2 \
   wallet -w /wallet/agent init --name agent -i /wallet/agent-identity.txt -n test
 npx tsx src/cli.ts wallet address           # the agent's Unified Address
 # 2. fund it: paste that address at https://faucet.testnet.valargroup.dev (0.125 TAZ per 24h) or https://fauzec.com/
 npx tsx src/cli.ts wallet sync && npx tsx src/cli.ts wallet balance
 # optional: split the funds into several notes so a payment's unconfirmed change does not block the next one
-docker run --rm -v "$PWD/.wallet:/wallet" shield-zcash/devtool:8bb1378-ironwood \
+docker run --rm -v "$PWD/.wallet:/wallet" shield-zcash/devtool:8bb1378-shield2 \
   wallet -w /wallet/agent fan-out -i /wallet/agent-identity.txt --target-note-count 8 --min-split-output-value 1000000
 # 3. keep policy/demo.policy.json or edit the allowlist/limits, then:
 npm run demo -- --live                      # add --pause to step through while recording
