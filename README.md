@@ -230,7 +230,14 @@ Manual reproduction of the core demo: `npm run demo -- --live` (section 5). Expe
 step 10 PCZT refused before signing; log chain intact.
 
 ### Testnet evidence
-See `SUBMISSION.md` for the transaction ids produced by the live run.
+Real transactions sent through Shield on Zcash testnet (open with `https://testnet.zcashexplorer.app/transactions/<txid>`):
+- `feca07e6fcf913728109b5e7deac7575bd7d4c5904df46e9155d16d4b7e549da` — `shield-zcash pay`, 0.0005 TAZ + memo
+- `416b5e2db38d74d8c03d85e6c20230f5b1a58823d0d6c79aaadc48c2709c087d` — live demo, 0.004 TAZ + memo "latte, table 7"
+- `24c5c5ce110be352bc86909501dd3a770d123dac86516dc9dbebb4d0926710f5` — live demo, second run
+
+The recipient wallet decrypted the memos (`Memo::Text("latte, table 7")`); the explorer shows neither
+amount, recipient nor memo. Denied proposals in the same runs produced no transaction at all, and the
+tampered PCZT in step 10 was refused before signing. More detail in `SUBMISSION.md`.
 
 ## 7. Project limitations
 - **The change output is identified structurally.** zcash-devtool leaves the recipient address unset on

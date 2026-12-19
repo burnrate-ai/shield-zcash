@@ -35,8 +35,15 @@ COMMIT: <run `git rev-parse HEAD` on the final pushed commit>
 - Smoke test via `shield-zcash pay` (0.0005 TAZ to campus-coffee, PCZT verified, mined at height 4,762,388,
   received by the shop wallet in the Ironwood pool):
   `feca07e6fcf913728109b5e7deac7575bd7d4c5904df46e9155d16d4b7e549da`
-- Live demo honest order (0.004 TAZ, memo "latte, table 7"):
+- Live demo run 1, honest order (0.004 TAZ, memo "latte, table 7"), mined at 4,762,395:
   `416b5e2db38d74d8c03d85e6c20230f5b1a58823d0d6c79aaadc48c2709c087d`
+- Live demo run 2, honest order: `24c5c5ce110be352bc86909501dd3a770d123dac86516dc9dbebb4d0926710f5`
+- The shop wallet (a separate zcash-devtool wallet) decrypted both memos: `Memo::Text("smoke test")` and
+  `Memo::Text("latte, table 7")` — the explorer shows neither amount, recipient nor memo.
+- In both live runs: attacks in steps 2–7 → wallet calls = 0; step 9 split → denied; step 10 tampered PCZT
+  (real wallet built it to a different testnet wallet) → "unapproved ironwood output: 100000 zatoshis to
+  utest1rvkfqlhs…; approved payment 0 is missing from the PCZT", never signed.
+- Note-splitting self-send (maintenance, not through Shield): `a49e5139f3bf666dff782217533055213e6132388af8f02e1b86db04e88931ae`
 
 ## Video script (≤ 3 minutes)
 Setup before recording: funded wallet with at least 3 confirmed notes (`npx tsx src/cli.ts wallet balance`),
