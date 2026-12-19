@@ -31,7 +31,7 @@ only address fingerprints.
 Full hash (40 hex chars). Category VI was submitted at `4ad911e`; the Overpay entry is the commit below
 (same repository, later commit: it adds the Pay Desk; the Category VI guard behaves as before).
 ```
-COMMIT: (written by the next commit)
+COMMIT: 2f8d5c8b6e0657e85cb8a415f57dfccbc0770a75
 ```
 The commit after it on `main` only writes this hash into this file.
 
