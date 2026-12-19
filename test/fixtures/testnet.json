@@ -12,5 +12,7 @@
   },
   "_devtool": "Receivers in devtoolInspect were produced by zcash-devtool inspect (commit 8bb1378) and are an independent cross-check of the Shield decoder.",
   "lookalikeShop": "utest1vl5awkc0k8fp5w06akl6hg72x0um5u2lspnccfnjjs5qj3mcd4ul23gh5s5r3t0m54dgqm7cdar8tadsmwh6f0xddsz4zc3y3a0hamjjjdhcn3pr23dw4tz8t6jpsyk3nzgt8am7fd4new328q0q86sanar3z8nfqk700ugtggkptu2t",
-  "_lookalike": "lookalikeShop was brute-forced by scripts/make-lookalike.ts: same first characters as shopWallet, random receivers nobody controls."
+  "_lookalike": "lookalikeShop was brute-forced by scripts/make-lookalike.ts: same first characters as shopWallet, random receivers nobody controls.",
+  "attackerWallet": "utest1rvkfqlhsuurlsjgncjqgxxmfhw5fvpwunh83px6na02w7zfehtpc2h5rg96pjgsfp3tvucmpzjhkur3adjv5fyhhg6sca3uwmtgqhpxsaepvrem6dmvxm7408lcuzaq8hrw2tml2ap7wcre54f4k9fawkh6399hv9a43dvnx3vt5j02ce4lq6vem6ka8x6tr9tp3xj62dctl750x95d",
+  "_attacker": "attackerWallet is a third testnet wallet (zcash-devtool) used as the destination a compromised wallet plugin swaps in (demo step 10). Valid receivers, so the real wallet builds the PCZT."
 }

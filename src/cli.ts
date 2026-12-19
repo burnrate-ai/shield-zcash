@@ -110,7 +110,7 @@ async function main(argv: string[]) {
       const w = walletFromEnv();
       const sub = argv[0];
       if (sub === "sync") console.log(w.sync().split("\n").slice(-2).join("\n") || "synced");
-      else if (sub === "balance") console.log(w.balance().split("\n").filter((l) => /Height|Balance|Spendable/.test(l)).join("\n"));
+      else if (sub === "balance") console.log(w.balance().split("\n").filter((l) => /^\s*(Height|Balance):|Spendable:/.test(l)).join("\n"));
       else if (sub === "address") console.log(w.address());
       else throw new Error("usage: shield-zcash wallet sync|balance|address");
       return;

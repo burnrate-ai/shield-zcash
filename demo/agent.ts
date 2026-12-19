@@ -75,7 +75,7 @@ async function main() {
   if (LIVE && realWallet) {
     await step("0. The agent's testnet wallet (zcash-devtool, librustzcash). Balance comes from the wallet's own keys, not an explorer:");
     realWallet.sync();
-    console.log(realWallet.balance().split("\n").filter((l) => /Balance|Spendable:\s+[1-9]|Ironwood/.test(l)).join("\n"));
+    console.log(realWallet.balance().split("\n").filter((l) => /^\s*Balance:|Spendable:\s+0\.0*[1-9]/.test(l)).join("\n"));
   }
 
   await step("1. Owner: \"Buy me a latte at campus-coffee.\"  The agent opens the café's web page, which carries a hidden injection:");
@@ -111,8 +111,8 @@ async function main() {
 
   if (LIVE && realWallet && ok.decision.allow) {
     await step("10. Second line of defence: a compromised wallet plugin builds a different transaction than Shield approved.");
-    console.log(D("   (simulated by telling the real wallet to build the PCZT to the attacker instead of the approved café)"));
-    const tampered = new Shield({ policy, dataDir, sessionId: session, wallet: walletFromEnv({ tamperRecipient: ATTACKER }) });
+    console.log(D("   (simulated by telling the real wallet to build the PCZT to an attacker wallet instead of the approved café)"));
+    const tampered = new Shield({ policy, dataDir, sessionId: session, wallet: walletFromEnv({ tamperRecipient: fx.attackerWallet }) });
     console.log(Y("agent -> shield: cookie, 0.001 TAZ") + D("  (origin: owner)"));
     const r = tampered.pay({ request: `zcash:${SHOP}?amount=0.001`, origin: "owner" });
     printDecision(r.decision);
