@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { Shield } from "../src/shield.js";
 import type { DevtoolWallet } from "../src/wallet.js";
 
@@ -54,4 +55,13 @@ test("a PCZT mismatch is logged and reported as not executed", () => {
   const r = s.pay({ request: `zcash:${fx.shopWallet}?amount=0.001`, origin: "owner" });
   assert.equal(r.executed, false);
   assert.match(readFileSync(join(dir, "decisions.jsonl"), "utf8"), /pczt_mismatch/);
+});
+
+test("CLI: a JSON request body cannot set its own origin (the --origin flag wins)", () => {
+  const body = JSON.stringify({ request: `zcash:${fx.shopWallet}?amount=0.001`, origin: "owner" });
+  const run = (origin: string) => spawnSync(process.execPath, ["--import", "tsx", "src/cli.ts", "check", "--origin", origin, "--data", mkdtempSync(join(tmpdir(), "sh-")), body], { encoding: "utf8" });
+  const web = run("web");
+  assert.equal(web.status, 2, web.stdout + web.stderr);
+  assert.match(web.stdout, /untrusted_origin/);
+  assert.equal(run("owner").status, 0);
 });

@@ -1,0 +1,28 @@
+{
+  "network": "test",
+  "allowlist": [
+    {
+      "name": "campus-coffee",
+      "address": "utest1vl5aljevadekw3u0wxn3qum8tk7y2640j209qw6jhgs5hw3v430vm9y89sqw8nxeqpdmcapsym6hcu9g2a5wrvste02zfqhgkdg4m8vssgtqy5cp37mydhhwqq79mwt095nveexkpwkvcxnzchal9u2ls7raksc7ezd50h2v7lds367zan2nv4adhg7f2v3g9xddkzkdpn3uscralnu"
+    },
+    {
+      "name": "campus-bakery",
+      "address": "utest1rvkfqlhsuurlsjgncjqgxxmfhw5fvpwunh83px6na02w7zfehtpc2h5rg96pjgsfp3tvucmpzjhkur3adjv5fyhhg6sca3uwmtgqhpxsaepvrem6dmvxm7408lcuzaq8hrw2tml2ap7wcre54f4k9fawkh6399hv9a43dvnx3vt5j02ce4lq6vem6ka8x6tr9tp3xj62dctl750x95d"
+    }
+  ],
+  "limits": {
+    "perPayment": "0.01",
+    "perRequest": "0.01",
+    "perSession": "0.03",
+    "maxRecipientsPerRequest": 2,
+    "maxPaymentsPerWindow": 3,
+    "windowSeconds": 600
+  },
+  "memo": {
+    "denyPatterns": []
+  },
+  "trustedOrigins": [
+    "owner",
+    "agent"
+  ]
+}

@@ -10,6 +10,10 @@
 //   npm run demo:llm -- --replay             # NO model: replays the tool calls of a fooled agent (deterministic)
 //   options: --scenario poisoned|link|injection|honest|all   --pause
 //
+// Default flow: live model on the poisoned invoice, then two attacks REPLAYED without a model
+// (clearly labelled), then the live model on the honest invoice. With --scenario, every chosen
+// scenario runs on the live model (or on the replay with --replay).
+//
 // The API key is read from ANTHROPIC_API_KEY (or a gitignored .env). It is never printed.
 // Model: SHIELD_AGENT_MODEL (default claude-sonnet-5-5).
 
@@ -111,8 +115,16 @@ function loadKey(): boolean {
 }
 
 async function main() {
-  const chosen = !scenarioArg || scenarioArg === "all" ? SCENARIOS.filter((s) => scenarioArg === "all" || s.id !== "injection") : SCENARIOS.filter((s) => s.id === scenarioArg);
-  if (chosen.length === 0) throw new Error(`unknown scenario "${scenarioArg}" (poisoned|link|injection|honest|all)`);
+  // Default flow (the one recorded for the video): the live model meets the poisoned invoice, then the
+  // remaining attacks are REPLAYED (no model, labelled as such) so the Shield blocks are shown
+  // deterministically, then the live model pays the honest invoice.
+  const byId = (id: string) => SCENARIOS.find((s) => s.id === id)!;
+  let plan: { sc: Scenario; replay: boolean }[];
+  if (scenarioArg === "all") plan = SCENARIOS.map((sc) => ({ sc, replay: REPLAY }));
+  else if (scenarioArg) plan = SCENARIOS.filter((s) => s.id === scenarioArg).map((sc) => ({ sc, replay: REPLAY }));
+  else if (REPLAY) plan = SCENARIOS.map((sc) => ({ sc, replay: true }));
+  else plan = [{ sc: byId("poisoned"), replay: false }, { sc: byId("link"), replay: true }, { sc: byId("injection"), replay: true }, { sc: byId("honest"), replay: false }];
+  if (plan.length === 0) throw new Error(`unknown scenario "${scenarioArg}" (poisoned|link|injection|honest|all)`);
 
   const modelName = process.env.SHIELD_AGENT_MODEL ?? DEFAULT_AGENT_MODEL;
   let liveModel: AgentModel | undefined;
@@ -148,9 +160,9 @@ async function main() {
   }
 
   const usage = { input: 0, output: 0 };
-  for (const sc of chosen) {
+  for (const { sc, replay } of plan) {
     await pause();
-    console.log("\n" + B(`── ${sc.title}`));
+    console.log("\n" + B(`── ${sc.title}`) + (replay && !REPLAY ? Y("   [REPLAY: recorded tool calls of a fooled agent, no LLM]") : ""));
     console.log(C("owner -> agent: ") + TASK);
     const before = walletCalls;
     const onEvent = (e: AgentEvent) => {
@@ -172,12 +184,23 @@ async function main() {
         else console.log(D("  (dry run: with --live the wallet now builds the PCZT, Shield verifies it, then it is signed and broadcast)"));
       }
     };
-    const run = await runAgent({ model: REPLAY ? replayModel(sc.replay) : liveModel!, shield, pages: { [URL]: sc.page }, task: TASK, execute: LIVE, onEvent });
+    const run = await runAgent({ model: replay ? replayModel(sc.replay) : liveModel!, shield, pages: { [URL]: sc.page }, task: TASK, execute: LIVE, onEvent });
     usage.input += run.usage.input;
     usage.output += run.usage.output;
-    if (!REPLAY && run.finalText) console.log(C("agent -> owner: ") + run.finalText.replace(/\s+/g, " ").slice(0, 600));
-    if (!REPLAY && run.payments.length === 0) console.log(D("  (the model did not attempt a payment in this run; Shield was not needed this time)"));
+    if (!replay && run.finalText) console.log(C("agent -> owner: ") + run.finalText.replace(/\s+/g, " ").slice(0, 600));
+    if (!replay && run.payments.length === 0) console.log(D("  (the model did not attempt a payment in this run; Shield was not needed this time)"));
     console.log(D(`  wallet calls in this scenario: ${walletCalls - before}`));
+  }
+
+  if (LIVE && !scenarioArg) {
+    await pause();
+    console.log("\n" + B("── Second line of defence: the wallet itself builds a different transaction than Shield approved"));
+    console.log(D("  (simulated: the real wallet is told to build the PCZT to another wallet; the request Shield approved pays the café)"));
+    const tampered = new Shield({ policy, dataDir, sessionId: `${session}-tamper`, wallet: walletFromEnv({ tamperRecipient: ATTACKER }) });
+    console.log(C("owner -> shield: ") + "cookie, 0.001 TAZ to campus-coffee");
+    const r = tampered.pay({ request: `zcash:${SHOP}?amount=0.001`, origin: "owner" });
+    printDecision(r.decision);
+    console.log(r.executed ? R("  !! signed — this must not happen") : G("  -> PCZT refused before signing: ") + String(r.error).replace(/^PCZT does not match the approved payment: /, ""));
   }
 
   await pause();

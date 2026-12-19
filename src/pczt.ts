@@ -1,3 +1,8 @@
+// LEGACY verifier, kept for comparison and for its tests: it reads the human-readable
+// `pczt inspect` output, whose recipient is the PCZT's `user_address` LABEL. Shield no longer
+// signs on the strength of this check: the signing path uses `src/facts.ts`, which verifies
+// raw recipients, note commitments, change by viewing key, memo and expiry.
+//
 // Second line of defence: verify the actual unsigned transaction (PCZT) before
 // it is proven and signed.
 //
